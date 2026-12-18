@@ -33,6 +33,8 @@
       <div id="toast"></div>
       <div id="overload" class="hidden"></div>
       <div id="defense-panel" class="hidden"></div>
+      <div id="net-badge" class="hidden"></div>
+      <div id="net-trouble" class="hidden"><b>Adversaire injoignable</b><span id="net-trouble-txt"></span></div>
     </main>
 
     <footer id="hud-bottom">
@@ -65,7 +67,7 @@
           <p>Installe des <b>défenses</b> sur ta base et déclenche le <b>pouvoir spécial</b> de ton ère.</p>
           <p class="keys">1-4 : attaques · D : défenses · Q : pouvoir · E : évoluer · Échap / P : pause</p>
         </div>
-        <p class="version">Prototype — étape 4</p>
+        <p class="version">Prototype — étape 5</p>
       </div>
     </section>
 
@@ -74,16 +76,40 @@
         <h2>CHOIX DU MODE</h2>
         <p class="sub">Solo contre l'IA</p>
         <div id="difficulty-list" class="mode-list"></div>
-        <button class="mode-btn disabled" disabled>
-          <b>JcJ en ligne</b><span>1 contre 1 par code de partie (étape 5)</span>
+        <p class="sub">Contre un ami</p>
+        <button id="btn-online" class="mode-btn">
+          <b>JcJ en ligne</b><span>1 contre 1 avec un code de partie, sans inscription</span>
+          <span id="online-record" class="last"></span>
         </button>
         <button id="btn-mode-back">Retour</button>
       </div>
     </section>
 
+    <section id="screen-lobby" class="overlay hidden">
+      <div class="panel lobby">
+        <h2>JCJ EN LIGNE</h2>
+        <div id="lobby-choice" class="lobby-step">
+          <button id="btn-host" class="big">Créer une partie</button>
+          <div class="join-row">
+            <input id="join-code" maxlength="7" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CODE" aria-label="Code de partie" />
+            <button id="btn-join">Rejoindre</button>
+          </div>
+          <p class="help">Crée une partie et envoie le code à ton adversaire, ou saisis le sien.</p>
+        </div>
+        <div id="lobby-wait" class="lobby-step hidden">
+          <p class="sub">Code de la partie</p>
+          <div id="lobby-code" class="code">······</div>
+          <button id="btn-copy">Copier le code</button>
+        </div>
+        <p id="lobby-status" class="status"></p>
+        <button id="btn-lobby-back">Annuler</button>
+      </div>
+    </section>
+
     <section id="screen-pause" class="overlay hidden">
       <div class="panel">
-        <h2>PAUSE</h2>
+        <h2 id="pause-title">PAUSE</h2>
+        <p id="pause-note" class="sub hidden">La partie continue pendant ce menu.</p>
         <button id="btn-resume" class="big">Reprendre</button>
         <button id="btn-quit">Abandonner</button>
       </div>
@@ -92,6 +118,7 @@
     <section id="screen-end" class="overlay hidden">
       <div class="panel">
         <h2 id="end-title">VICTOIRE</h2>
+        <p id="end-note" class="sub hidden"></p>
         <table id="end-stats"></table>
         <button id="btn-again" class="big">Rejouer</button>
         <button id="btn-menu">Menu</button>

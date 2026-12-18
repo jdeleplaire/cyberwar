@@ -1,5 +1,6 @@
 import { getEra, getUnitDef, COUNTERS, ERA_COUNT, TURRETS, listTurrets, turretStats, POWER_RULES } from '../data/catalog.js';
 import { getSprite } from './sprites.js';
+import { buildUnitSprite } from './unitSprites.js';
 import { onPress } from './input.js';
 
 const $ = (id) => document.getElementById(id);
@@ -16,6 +17,7 @@ export class Hud {
     this.onTrain = onTrain;
     this.onDefense = onDefense; // (cmd, btn) => void
     this.defenseOpen = false;
+    this.me = 0; // camp du joueur local (1 si on a rejoint une partie en ligne)
     this.el = {
       hpL: $('hp-left'), hpLTxt: $('hp-left-txt'), hpR: $('hp-right'), hpRTxt: $('hp-right-txt'),
       eraL: $('era-left'), eraR: $('era-right'),
@@ -36,7 +38,7 @@ export class Hud {
     for (let i = 0; i < 5; i++) {
       const s = document.createElement('div');
       s.className = 'q-slot';
-      s.innerHTML = '<canvas width="16" height="12"></canvas><div class="q-prog"></div>';
+      s.innerHTML = '<canvas width="18" height="16"></canvas><div class="q-prog"></div>';
       this.el.queue.appendChild(s);
       this.queueSlots.push({ root: s, canvas: s.firstChild, prog: s.lastChild, unitId: null });
     }
@@ -54,10 +56,10 @@ export class Hud {
   }
 
   #buildButtons(game) {
-    const p = game.players[0];
+    const p = game.players[this.me];
     const pal = getEra(p.era).palette;
     this.el.buttons.innerHTML = '';
-    this.unitButtons = game.availableUnits(0).map((def, i) => {
+    this.unitButtons = game.availableUnits(this.me).map((def, i) => {
       const b = document.createElement('button');
       b.className = `unit-btn arch-${def.archetype}`;
       const hint = def.trait
@@ -69,11 +71,11 @@ export class Hud {
         <span class="u-name">${def.name}</span>
         <span class="u-meta"><b>${def.cost}</b> Mo · ${ARCH_LABEL[def.archetype]}</span>
         <span class="u-counter">${hint}</span>`;
-      const spr = getSprite(def.archetype, 0, pal.player, pal.playerLight, false);
+      const spr = buildUnitSprite(def.id, 0, pal.player, pal.playerLight, false);
       const icon = b.querySelector('.icon');
-      icon.width = spr.width;
-      icon.height = spr.height;
-      icon.getContext('2d').drawImage(spr, 0, 0);
+      icon.width = 18;
+      icon.height = 16;
+      icon.getContext('2d').drawImage(spr, (18 - spr.width) >> 1, 16 - spr.height);
       onPress(b, () => this.onTrain(def.id, b));
       this.el.buttons.appendChild(b);
       return { b, def };
@@ -110,10 +112,10 @@ export class Hud {
     for (const e of events) {
       if (e.type === 'evolve') {
         const name = getEra(e.era).name;
-        if (e.side === 0) this.toast(`Ère ${e.era} : ${name} !`);
+        if (e.side === this.me) this.toast(`Ère ${e.era} : ${name} !`);
         else this.toast(`L'adversaire passe à l'ère ${e.era} : ${name}`, true);
       } else if (e.type === 'power') {
-        this.toast(e.side === 0 ? `${e.name} !` : `Adversaire : ${e.name} !`, e.side !== 0);
+        this.toast(e.side === this.me ? `${e.name} !` : `Adversaire : ${e.name} !`, e.side !== this.me);
       }
     }
   }
@@ -127,13 +129,13 @@ export class Hud {
 
   // Panneau des défenses : reconstruit seulement quand son contenu change.
   #updateDefense(game) {
-    const me = game.players[0];
+    const me = game.players[this.me];
     const turrets = listTurrets();
-    const sigParts = [me.era, me.slotsUnlocked, game.canUnlock(0)];
+    const sigParts = [me.era, me.slotsUnlocked, game.canUnlock(this.me)];
     for (let i = 0; i < TURRETS.slots.max; i++) {
       const t = me.slots[i];
-      if (t) sigParts.push(t.id, t.level, game.canUpgrade(0, i), t.downTicks > 0);
-      else sigParts.push(turrets.map((d) => game.canBuild(0, i, d.id)).join(''));
+      if (t) sigParts.push(t.id, t.level, game.canUpgrade(this.me, i), t.downTicks > 0);
+      else sigParts.push(turrets.map((d) => game.canBuild(this.me, i, d.id)).join(''));
     }
     const sig = sigParts.join('|');
     if (this.cache.defSig === sig) return;
@@ -149,7 +151,7 @@ export class Hud {
         card.classList.add('locked');
         if (i === me.slotsUnlocked) {
           card.innerHTML = `<div class="slot-title">Emplacement ${i + 1}</div>`;
-          card.appendChild(this.#actionBtn(`Débloquer · ${game.unlockCost(0)} Mo`, game.canUnlock(0), { type: 'unlock' }));
+          card.appendChild(this.#actionBtn(`Débloquer · ${game.unlockCost(this.me)} Mo`, game.canUnlock(this.me), { type: 'unlock' }));
         } else {
           card.innerHTML = `<div class="slot-title">Emplacement ${i + 1}</div><div class="slot-desc">verrouillé</div>`;
         }
@@ -158,8 +160,8 @@ export class Hud {
         const list = document.createElement('div');
         list.className = 'build-list';
         for (const d of turrets) {
-          const b = this.#actionBtn('', game.canBuild(0, i, d.id), { type: 'build', slot: i, turretId: d.id });
-          b.innerHTML = `<canvas width="10" height="7"></canvas><span>${d.name}</span><b>${game.buildCost(0, d.id)}</b>`;
+          const b = this.#actionBtn('', game.canBuild(this.me, i, d.id), { type: 'build', slot: i, turretId: d.id });
+          b.innerHTML = `<canvas width="10" height="7"></canvas><span>${d.name}</span><b>${game.buildCost(this.me, d.id)}</b>`;
           b.title = d.desc;
           this.#drawIcon(b.querySelector('canvas'), `t_${d.id}`, me.era);
           list.appendChild(b);
@@ -174,8 +176,8 @@ export class Hud {
         this.#drawIcon(card.querySelector('canvas'), `t_${t.id}`, me.era);
         const row = document.createElement('div');
         row.className = 'slot-actions';
-        row.appendChild(this.#actionBtn(maxed ? 'Niveau max' : `Améliorer · ${game.upgradeCost(0, i)}`, !maxed && game.canUpgrade(0, i), { type: 'upgrade', slot: i }));
-        row.appendChild(this.#actionBtn(`Vendre · +${game.sellValue(0, i)}`, true, { type: 'sell', slot: i }, 'sell'));
+        row.appendChild(this.#actionBtn(maxed ? 'Niveau max' : `Améliorer · ${game.upgradeCost(this.me, i)}`, !maxed && game.canUpgrade(this.me, i), { type: 'upgrade', slot: i }));
+        row.appendChild(this.#actionBtn(`Vendre · +${game.sellValue(this.me, i)}`, true, { type: 'sell', slot: i }, 'sell'));
         card.appendChild(row);
       }
       panel.appendChild(card);
@@ -204,8 +206,8 @@ export class Hud {
   }
 
   update(game) {
-    const me = game.players[0];
-    const foe = game.players[1];
+    const me = game.players[this.me];
+    const foe = game.players[1 - this.me];
     if (this.builtForEra !== me.era) this.#buildButtons(game);
 
     this.#set('hpL', this.el.hpL, 'width', `${(100 * me.base.hp) / me.base.maxHp}%`);
@@ -223,16 +225,16 @@ export class Hud {
     this.#set('xp', this.el.xp, 'width', `${xpRatio * 100}%`);
     this.#set('xpT', this.el.xpTxt, 'text', need ? `Données ${Math.floor(me.xp)} / ${need}` : 'Ère finale');
 
-    const ready = game.canEvolve(0);
+    const ready = game.canEvolve(this.me);
     this.#set('evoF', this.el.evolveFill, 'width', `${xpRatio * 100}%`);
     this.#set('evoC', this.el.evolve, 'class', need ? (ready ? 'ready' : '') : 'final');
     this.#set('evoL', this.el.evolveLabel, 'text', need ? (ready ? 'ÉVOLUER !' : `Évoluer ${Math.floor(xpRatio * 100)} %`) : 'Ère finale');
 
     // Pouvoir spécial
-    const pw = game.power(0);
+    const pw = game.power(this.me);
     const cdMax = POWER_RULES.cooldown * game.rules.tickRate;
     const cdRatio = me.powerCooldown > 0 ? 1 - me.powerCooldown / cdMax : 1;
-    const usable = game.canUsePower(0);
+    const usable = game.canUsePower(this.me);
     this.#set('pwN', this.el.powerName, 'text', pw.name);
     this.#set('pwT', this.el.powerTime, 'text', me.powerCooldown > 0 ? `${Math.ceil(me.powerCooldown / 60)} s` : usable ? 'prêt' : 'aucune cible');
     this.#set('pwF', this.el.powerFill, 'width', `${Math.max(0, Math.min(1, cdRatio)) * 100}%`);
@@ -252,20 +254,22 @@ export class Hud {
     }
 
     this.#set('bw', this.el.bw, 'text', `${Math.floor(me.bandwidth)} Mo`);
-    this.#set('inc', this.el.income, 'text', `+${Math.round(game.income(0) * 10) / 10} Mo/s`);
+    this.#set('inc', this.el.income, 'text', `+${Math.round(game.income(this.me) * 10) / 10} Mo/s`);
 
-    for (const { b, def } of this.unitButtons) b.classList.toggle('off', !game.canTrain(0, def.id));
+    for (const { b, def } of this.unitButtons) b.classList.toggle('off', !game.canTrain(this.me, def.id));
 
     this.queueSlots.forEach((s, i) => {
       const id = me.queue[i] ?? null;
       if (s.unitId !== id) {
         s.unitId = id;
         const ctx = s.canvas.getContext('2d');
-        ctx.clearRect(0, 0, 16, 12);
+        ctx.clearRect(0, 0, s.canvas.width, s.canvas.height);
         if (id) {
           const d = getUnitDef(id);
           const ep = getEra(d.era).palette;
-          ctx.drawImage(getSprite(d.archetype, 0, ep.player, ep.playerLight, false), 0, 0);
+          const spr = buildUnitSprite(d.id, 0, ep.player, ep.playerLight, false);
+          // Centré en bas de la case
+          ctx.drawImage(spr, (s.canvas.width - spr.width) >> 1, s.canvas.height - spr.height);
         }
         s.root.classList.toggle('filled', !!id);
       }
