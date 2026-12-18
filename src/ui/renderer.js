@@ -75,6 +75,7 @@ export class Renderer {
     this.shakeAmt *= 0.88;
     this.#drawBackground(ctx, pal, game.tick);
     for (const p of game.players) this.#drawBase(ctx, game, p);
+    this.#drawCaches(ctx, game);
     for (const u of game.units) this.#drawUnit(ctx, game, u, alpha);
     for (const pr of game.projectiles) this.#drawProjectile(ctx, game, pr, alpha);
     this.#drawParticles(ctx);
@@ -119,6 +120,12 @@ export class Renderer {
       } else if (e.type === 'decoyDown') {
         const bx = this.screenSide(e.side) === 0 ? 14 + SLOT_POS[e.slot].x : VIEW_W - 14 - SLOT_POS[e.slot].x;
         for (let i = 0; i < 12; i++) this.#spark(bx, GROUND_Y - SLOT_POS[e.slot].y, '#ffcc33', 30);
+      } else if (e.type === 'cacheSpawn') {
+        for (let i = 0; i < 16; i++) this.#spark(x, GROUND_Y - 16, i % 2 ? '#ffe066' : '#fff', 26);
+      } else if (e.type === 'cache') {
+        const [c, l] = this.sideColors(game, e.side);
+        for (let i = 0; i < 24; i++) this.#spark(x, GROUND_Y - 16, i % 3 === 0 ? '#ffe066' : i % 2 ? c : l, 34);
+        this.floaters.push({ x, y: GROUND_Y - 40, text: `+${e.amount}`, life: 70 });
       } else if (e.type === 'death') {
         const [c, l] = this.sideColors(game, e.side);
         for (let i = 0; i < 14; i++) this.#spark(x, GROUND_Y - 12, i % 2 ? c : l, 30);
@@ -321,6 +328,24 @@ export class Renderer {
       ctx.globalAlpha = 0.5;
       for (let x = Math.min(a, b); x < Math.max(a, b); x += 4) ctx.fillRect(x + ((game.tick >> 3) % 4), GROUND_Y + 2, 2, 1);
       ctx.globalAlpha = 1;
+    }
+  }
+
+  // Paquets de données : flottent au-dessus de la voie et clignotent avant de disparaître.
+  #drawCaches(ctx, game) {
+    for (const c of game.caches) {
+      if (c.ttl < 5 * 60 && (this.frame >> 3) % 2) continue;
+      const x = this.lanePx(c.x);
+      const y = GROUND_Y - 44 + Math.round(Math.sin((this.frame + c.id * 17) / 12) * 2);
+      ctx.fillStyle = '#fff3a0';                                  // scintillements autour du paquet
+      for (let k = 0; k < 4; k++) {
+        const ang = this.frame / 20 + (k * Math.PI) / 2;
+        ctx.fillRect(Math.round(x + Math.cos(ang) * 17), Math.round(y + 10 + Math.sin(ang) * 14), 1 + ((this.frame >> 3) + k) % 2, 1);
+      }
+      ctx.fillStyle = 'rgba(0,0,0,0.45)';
+      ctx.fillRect(x - 8, GROUND_Y - 2, 16, 2);                 // ombre au sol
+      const spr = getSprite('cache', 0, '#ffcc33', '#fff3a0', false);
+      ctx.drawImage(spr, x - spr.width, y, spr.width * 2, spr.height * 2);
     }
   }
 

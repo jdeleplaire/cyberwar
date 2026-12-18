@@ -189,3 +189,38 @@ test('Honeypot : ralentit la marche mais pas la cadence d\'attaque', () => {
   if (unit.slow > 0) assert.equal(unit.cooldown, 29, 'la recharge avance normalement');
   assert.ok(unit.x - x < unit.def.speed / 60, 'la marche est ralentie');
 });
+
+test('débit : 4 améliorations de +25 %, prix selon l\'ère', () => {
+  const g = new Game({ seed: 1 });
+  const base = g.income(0);
+  g.players[0].bandwidth = 10000;
+  const costs = [];
+  for (let i = 0; i < 5; i++) { costs.push(g.nextBoost(0)?.cost ?? null); g.step([{ player: 0, type: 'boost' }]); }
+  assert.deepEqual(costs, [60, 120, 200, 320, null]);
+  assert.equal(g.players[0].boost, 4);
+  assert.ok(Math.abs(g.income(0) - base * 2) < 1e-9, 'revenu doublé au niveau 4');
+  const g2 = new Game({ seed: 1 });
+  g2.players[0].era = 3;
+  assert.equal(g2.nextBoost(0).cost, 135); // 60 × 1,5²
+  assert.equal(g2.canBoost(0), false, 'pas assez de bande passante');
+});
+
+test('paquets de données : apparition seedée, ramassés par la première unité', () => {
+  const run = () => {
+    const g = new Game({ seed: 3 });
+    const seen = [];
+    while (g.tick < 60 * 60 && !g.players[0].stats.cachesTaken) {
+      g.step(g.tick === 28 * 60 ? [{ player: 0, type: 'train', unitId: 'paquet_perdu' }] : []);
+      for (const e of g.drainEvents()) if (e.type === 'cacheSpawn' || e.type === 'cache') seen.push([e.type, g.tick, Math.round(e.x)]);
+    }
+    return { g, seen };
+  };
+  const a = run();
+  const b = run();
+  assert.deepEqual(a.seen, b.seen, 'déterministe');
+  assert.equal(a.seen[0][0], 'cacheSpawn');
+  assert.equal(a.seen[0][1], 30 * 60 + 1);
+  const taken = a.seen.find((s) => s[0] === 'cache');
+  assert.ok(taken, 'paquet ramassé');
+  assert.equal(a.g.players[0].stats.bonusBandwidth, Math.round(a.g.income(0) * 15));
+});

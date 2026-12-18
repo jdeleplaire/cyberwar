@@ -228,6 +228,16 @@ export class Bot {
         });
       }
     }
+    // Améliorations de débit : surtout rentables tôt (le bonus s'applique à toutes les ères suivantes).
+    const nb = game.nextBoost(side);
+    if (nb && me.boost < (cfg.maxBoost ?? 0)) {
+      const level = me.boost;
+      candidates.push({
+        weight: era <= 3 ? (cfg.boostWeight ?? 3) : 1, cost: nb.cost, era,
+        cmd: { player: side, type: 'boost' },
+        valid: (g) => g.players[side].boost === level,
+      });
+    }
     const elite = game.availableUnits(side).find((d) => d.archetype === 'elite');
     if (elite && this.rng.next() < cfg.eliteChance) {
       candidates.push({

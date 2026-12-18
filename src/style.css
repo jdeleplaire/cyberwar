@@ -68,6 +68,11 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
   border-top: 2px solid var(--accent);
 }
 #bandwidth {
+  position: relative;
+  background: #000;
+  font: inherit;
+  font-weight: bold;
+  cursor: pointer;
   min-width: 88px;
   display: flex;
   flex-direction: column;
@@ -79,6 +84,12 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
   padding: 0 6px;
 }
 #bw-income { font-size: 10px; opacity: 0.8; }
+#bandwidth .key { position: absolute; top: 2px; right: 4px; font-size: 10px; opacity: 0.7; }
+#bw-boost { margin-top: 3px; font-size: 10px; padding: 1px 4px; border: 1px solid #ffe066; white-space: nowrap; }
+#bandwidth.can #bw-boost { background: #ffe066; color: #000; animation: blink 1.2s steps(2) infinite; }
+#bandwidth.maxed #bw-boost { border-color: transparent; opacity: 0.7; }
+#bandwidth:active { filter: brightness(1.4); }
+#bandwidth.denied { animation: shake 0.25s; }
 #unit-buttons { display: flex; gap: 6px; flex: 1; min-width: 0; }
 .unit-btn {
   position: relative;

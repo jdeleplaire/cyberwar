@@ -16,7 +16,8 @@
     "powerDelay": 15,
     "waveSize": 0,
     "incomeBonus": 0,
-    "savingsRate": 0.12
+    "savingsRate": 0.12,
+    "maxBoost": 0
   },
   "normal": {
     "label": "Normal",
@@ -34,7 +35,8 @@
     "powerDelay": 3,
     "waveSize": 0,
     "incomeBonus": 0,
-    "savingsRate": 0.3
+    "savingsRate": 0.3,
+    "maxBoost": 1
   },
   "difficile": {
     "label": "Difficile",
@@ -55,6 +57,8 @@
     "savingsRate": 0.35,
     "waveMaxWait": 8,
     "fillQueue": true,
-    "opening": "honeypot"
+    "opening": "honeypot",
+    "maxBoost": 4,
+    "boostWeight": 6
   }
 }

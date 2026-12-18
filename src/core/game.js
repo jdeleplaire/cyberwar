@@ -1,6 +1,7 @@
 // Simulation pure et déterministe : aucune dépendance au DOM, au temps réel ou à Math.random.
 // Toute action d'un joueur passe par une commande -> prêt pour le lockstep (étape 5).
 import {
+  ECONOMY, boostCost,
   rules, getEra, getUnitDef, getUnitsForEra, COUNTERS, COUNTER_BONUS, ERA_COUNT,
   TURRETS, getTurretDef, turretCost, turretUpgradeCost, slotUnlockCost, turretStats,
   POWER_RULES, getPowerForEra,
@@ -28,6 +29,8 @@ export class Game {
     this.over = false;
     this.winner = null; // 0, 1 ou null (égalité)
     this.events = [];   // effets visuels/sonores, vidés par le consommateur (drainEvents)
+    this.caches = [];   // paquets de données posés sur la voie : { id, x, ttl }
+    this.nextCache = ECONOMY.cache.firstAt * rules.tickRate;
     this.players = [0, 1].map((side) => this.#createPlayer(side, incomeBonus[side] ?? 0));
   }
 
@@ -38,6 +41,7 @@ export class Game {
       side,
       era: 1,
       incomeBonus,
+      boost: 0, // niveau d'amélioration de débit
       bandwidth: rules.startBandwidth,
       xp: 0,
       base: new Base(side, era.baseHp, front),
@@ -51,7 +55,7 @@ export class Game {
       hasteBonus: 0,
       stats: {
         damageDealt: 0, damageTaken: 0, unitsSent: 0, kills: 0, bandwidthEarned: 0,
-        evolveTicks: [], powersUsed: 0, turretsBuilt: 0,
+        evolveTicks: [], powersUsed: 0, turretsBuilt: 0, cachesTaken: 0, bonusBandwidth: 0,
       },
     };
   }
@@ -81,7 +85,9 @@ export class Game {
 
   income(side) {
     const p = this.players[side];
-    return getEra(p.era).income * (1 + p.incomeBonus);
+    let boost = 0;
+    for (let i = 0; i < p.boost; i++) boost += ECONOMY.boosts[i].bonus;
+    return getEra(p.era).income * (1 + p.incomeBonus + boost);
   }
 
   // Surcharge réseau (mort subite) : passé startMinutes, les défenses s'usent et les deux
@@ -182,6 +188,13 @@ export class Game {
           this.events.push({ type: 'sell', side, slot: cmd.slot });
         }
         break;
+      case 'boost':
+        if (this.canBoost(side)) {
+          p.bandwidth -= this.nextBoost(side).cost;
+          p.boost++;
+          this.events.push({ type: 'boost', side, level: p.boost });
+        }
+        break;
       case 'unlock':
         if (this.canUnlock(side)) {
           p.bandwidth -= this.unlockCost(side);
@@ -212,6 +225,18 @@ export class Game {
     base.hp = Math.min(base.maxHp, ratio * base.maxHp + rules.evolveHealRatio * base.maxHp);
     p.stats.evolveTicks.push(this.tick);
     this.events.push({ type: 'evolve', side: p.side, era: p.era });
+  }
+
+  // Amélioration de débit suivante : { name, bonus, cost } ou null si tout est acheté.
+  nextBoost(side) {
+    const p = this.players[side];
+    const b = ECONOMY.boosts[p.boost];
+    return b ? { ...b, level: p.boost + 1, cost: boostCost(p.boost, p.era) } : null;
+  }
+
+  canBoost(side) {
+    const b = this.nextBoost(side);
+    return !this.over && !!b && this.players[side].bandwidth >= b.cost;
   }
 
   // ---------- Pas de simulation ----------
@@ -245,6 +270,7 @@ export class Game {
       for (const j of due) runScheduled(this, j);
     }
 
+    this.#updateCaches();
     this.#removeDead();
     const over = this.overloadMinutes();
     if (over > 0) {
@@ -255,6 +281,33 @@ export class Game {
 
     this.tick++;
     this.#checkEnd();
+  }
+
+  // Paquets de données : apparaissent au milieu de la voie ; la première unité qui passe dessus
+  // rapporte à son camp quelques secondes de revenu. Position tirée avec l'aléa seedé.
+  #updateCaches() {
+    const cfg = ECONOMY.cache;
+    if (this.tick >= this.nextCache) {
+      this.nextCache = this.tick + cfg.interval * rules.tickRate;
+      const x = rules.laneLength / 2 + this.rng.int(cfg.spread * 2 + 1) - cfg.spread;
+      const c = { id: this.nextId++, x, ttl: cfg.lifetime * rules.tickRate };
+      this.caches.push(c);
+      this.events.push({ type: 'cacheSpawn', x });
+    }
+    for (const c of this.caches) {
+      c.ttl--;
+      const u = this.units.find((v) => v.hp > 0 && Math.abs(v.x - c.x) <= cfg.pickupRange);
+      if (!u) continue;
+      const p = this.players[u.side];
+      const amount = Math.round(this.income(u.side) * cfg.incomeSeconds);
+      p.bandwidth += amount;
+      p.stats.bandwidthEarned += amount;
+      p.stats.bonusBandwidth += amount;
+      p.stats.cachesTaken++;
+      c.ttl = 0;
+      this.events.push({ type: 'cache', side: u.side, x: c.x, amount });
+    }
+    this.caches = this.caches.filter((c) => c.ttl > 0);
   }
 
   #exitClear(p, spacing) {
@@ -433,6 +486,8 @@ export class Game {
     for (const u of this.units) { mix(u.id); mix(u.side); mix(u.x); mix(u.hp); mix(u.cooldown); mix(u.stun); }
     for (const pr of this.projectiles) { mix(pr.x); mix(pr.damage); }
     mix(this.scheduled.length);
+    for (const p of this.players) mix(p.boost);
+    for (const c of this.caches) { mix(c.x); mix(c.ttl); }
     return h >>> 0;
   }
 }

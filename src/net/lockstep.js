@@ -9,7 +9,7 @@
 
 export const HASH_EVERY = 60;
 const HISTORY = 900; // ticks d'entrées gardés pour un renvoi après reconnexion (15 s)
-const ALLOWED = new Set(['train', 'evolve', 'build', 'upgrade', 'sell', 'unlock', 'power']);
+const ALLOWED = new Set(['train', 'evolve', 'build', 'upgrade', 'sell', 'unlock', 'power', 'boost']);
 
 // Nettoie une commande reçue : seuls des champs simples connus passent, et le joueur est imposé.
 function sanitize(cmd, side) {

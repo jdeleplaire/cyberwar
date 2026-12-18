@@ -1,4 +1,4 @@
-import { getEra, getUnitDef, COUNTERS, ERA_COUNT, TURRETS, listTurrets, turretStats, POWER_RULES } from '../data/catalog.js';
+import { getEra, getUnitDef, COUNTERS, ERA_COUNT, TURRETS, listTurrets, turretStats, POWER_RULES, ECONOMY } from '../data/catalog.js';
 import { getSprite } from './sprites.js';
 import { buildUnitSprite } from './unitSprites.js';
 import { onPress } from './input.js';
@@ -13,7 +13,7 @@ const TRAIT_LABEL = {
 };
 
 export class Hud {
-  constructor({ onTrain, onEvolve, onPause, onPower, onDefense }) {
+  constructor({ onTrain, onEvolve, onPause, onPower, onDefense, onBoost }) {
     this.onTrain = onTrain;
     this.onDefense = onDefense; // (cmd, btn) => void
     this.defenseOpen = false;
@@ -23,6 +23,7 @@ export class Hud {
       eraL: $('era-left'), eraR: $('era-right'),
       era: $('era-name'), xp: $('xp-fill'), xpTxt: $('xp-txt'),
       bw: $('bw-value'), income: $('bw-income'), buttons: $('unit-buttons'), queue: $('queue'),
+      bwBtn: $('bandwidth'), boost: $('bw-boost'),
       evolve: $('btn-evolve'), evolveFill: $('evolve-fill'), evolveLabel: $('evolve-label'),
       toast: $('toast'),
       power: $('btn-power'), powerFill: $('power-fill'), powerName: $('power-name'), powerTime: $('power-time'),
@@ -32,6 +33,7 @@ export class Hud {
     onPress(this.el.defBtn, () => this.toggleDefense());
     onPress($('btn-pause'), onPause);
     onPress(this.el.evolve, () => onEvolve(this.el.evolve));
+    onPress(this.el.bwBtn, () => onBoost(this.el.bwBtn));
     this.unitButtons = [];
     this.builtForEra = 0;
     this.queueSlots = [];
@@ -114,6 +116,9 @@ export class Hud {
         const name = getEra(e.era).name;
         if (e.side === this.me) this.toast(`Ère ${e.era} : ${name} !`);
         else this.toast(`L'adversaire passe à l'ère ${e.era} : ${name}`, true);
+      } else if (e.type === 'boost' && e.side === this.me) {
+        const b = ECONOMY.boosts[e.level - 1];
+        this.toast(`${b.name} : débit +${Math.round(b.bonus * 100)} %`);
       } else if (e.type === 'power') {
         this.toast(e.side === this.me ? `${e.name} !` : `Adversaire : ${e.name} !`, e.side !== this.me);
       }
@@ -255,6 +260,10 @@ export class Hud {
 
     this.#set('bw', this.el.bw, 'text', `${Math.floor(me.bandwidth)} Mo`);
     this.#set('inc', this.el.income, 'text', `+${Math.round(game.income(this.me) * 10) / 10} Mo/s`);
+    const nb = game.nextBoost(this.me);
+    this.#set('bst', this.el.boost, 'text', nb ? `+débit ${nb.cost}` : `débit max (+${Math.round(me.boost * 25)} %)`);
+    this.#set('bstC', this.el.bwBtn, 'class', nb ? (game.canBoost(this.me) ? 'can' : '') : 'maxed');
+    this.#set('bstT', this.el.bwBtn, 'title', nb ? `${nb.name} : +${Math.round(nb.bonus * 100)} % de revenu (niv. ${nb.level}/4) · ${nb.cost} Mo` : 'Débit au maximum');
 
     for (const { b, def } of this.unitButtons) b.classList.toggle('off', !game.canTrain(this.me, def.id));
 

@@ -24,6 +24,12 @@ const STEPS = [
     low: true,
   },
   {
+    text: 'Investis dans ton réseau : clique sur ta <b>bande passante</b> (touche <b>B</b>) pour améliorer ton <b>débit</b>, +25 % de revenu pour toute la partie. Les <b>paquets dorés</b> qui apparaissent sur la ligne rapportent aussi de la bande passante à la première unité qui les touche.',
+    focus: () => '#bandwidth',
+    enter: (g, me) => { const p = g.players[me]; const nb = g.nextBoost(me); if (nb) p.bandwidth = Math.max(p.bandwidth, nb.cost); },
+    done: (g, me) => g.players[me].boost >= 1,
+  },
+  {
     text: 'Chaque ère a un <b>pouvoir spécial</b> qui se recharge en 60 s. Le tien est prêt : bouton <b>Pouvoir</b> (touche <b>Q</b>) dès qu\'un ennemi est sur la ligne.',
     focus: () => '#btn-power',
     enter: (g, me) => { g.players[me].powerCooldown = 0; },
