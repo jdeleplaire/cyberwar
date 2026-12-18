@@ -1,0 +1,51 @@
+{
+  "counterBonus": 1.5,
+  "counters": { "rapide": "distance", "tank": "rapide", "distance": "tank" },
+  "archetypes": {
+    "rapide":   { "cost": 15,  "prodTime": 1.0, "hp": 40,  "damage": 8,  "rate": 1.0, "range": 20,  "speed": 70 },
+    "tank":     { "cost": 35,  "prodTime": 2.5, "hp": 170, "damage": 14, "rate": 0.6, "range": 20,  "speed": 35 },
+    "distance": { "cost": 25,  "prodTime": 1.8, "hp": 32,  "damage": 11, "rate": 0.8, "range": 150, "speed": 45 },
+    "elite":    { "cost": 100, "prodTime": 5.0, "hp": 320, "damage": 32, "rate": 0.8, "range": 40,  "speed": 40 }
+  },
+  "units": [
+    { "id": "paquet_perdu",     "name": "Paquet perdu",         "era": 1, "archetype": "rapide" },
+    { "id": "boucle_routage",   "name": "Boucle de routage",    "era": 1, "archetype": "tank" },
+    { "id": "ping",             "name": "Ping",                 "era": 1, "archetype": "distance" },
+    { "id": "ver_morris",       "name": "Ver de Morris",        "era": 1, "archetype": "elite" },
+
+    { "id": "spam_telematique", "name": "Spam télématique",     "era": 2, "archetype": "rapide" },
+    { "id": "virus_disquette",  "name": "Virus de disquette",   "era": 2, "archetype": "tank" },
+    { "id": "pirate_3615",      "name": "Pirate du 3615",       "era": 2, "archetype": "distance" },
+    { "id": "phreaker",         "name": "Phreaker",             "era": 2, "archetype": "elite" },
+
+    { "id": "ver",              "name": "Ver",                  "era": 3, "archetype": "rapide" },
+    { "id": "cheval_troie",     "name": "Cheval de Troie",      "era": 3, "archetype": "tank" },
+    { "id": "popup_bombe",      "name": "Popup-bombe",          "era": 3, "archetype": "distance" },
+    { "id": "iloveyou",         "name": "ILOVEYOU",             "era": 3, "archetype": "elite",    "trait": "zone" },
+
+    { "id": "phishing",         "name": "Phishing",             "era": 4, "archetype": "rapide" },
+    { "id": "botnet_zombie",    "name": "Botnet zombie",        "era": 4, "archetype": "tank" },
+    { "id": "spyware",          "name": "Spyware",              "era": 4, "archetype": "distance" },
+    { "id": "rootkit",          "name": "Rootkit",              "era": 4, "archetype": "elite",    "trait": "antiDefense" },
+
+    { "id": "ddos",             "name": "DDoS",                 "era": 5, "archetype": "rapide",   "trait": "swarm" },
+    { "id": "ransomware",       "name": "Ransomware",           "era": 5, "archetype": "tank",     "trait": "armor" },
+    { "id": "injection_sql",    "name": "Injection SQL",        "era": 5, "archetype": "distance" },
+    { "id": "apt",              "name": "APT",                  "era": 5, "archetype": "elite" },
+
+    { "id": "zero_day",         "name": "Zero-day",             "era": 6, "archetype": "rapide" },
+    { "id": "firmware_piege",   "name": "Firmware piégé",       "era": 6, "archetype": "tank" },
+    { "id": "eblouisseur",      "name": "Éblouisseur laser",    "era": 6, "archetype": "distance" },
+    { "id": "deepfake",         "name": "Deepfake",             "era": 6, "archetype": "elite",    "trait": "antiDefense" },
+
+    { "id": "spoofing_gps",     "name": "Spoofing GPS",         "era": 7, "archetype": "rapide" },
+    { "id": "debris_orbital",   "name": "Débris orbital",       "era": 7, "archetype": "tank" },
+    { "id": "brouilleur",       "name": "Brouilleur orbital",   "era": 7, "archetype": "distance", "trait": "zone" },
+    { "id": "ia_offensive",     "name": "IA offensive",         "era": 7, "archetype": "elite" },
+
+    { "id": "bit_quantique",    "name": "Bit quantique",        "era": 8, "archetype": "rapide" },
+    { "id": "superposition",    "name": "Mur de superposition", "era": 8, "archetype": "tank",     "trait": "armor" },
+    { "id": "shor",             "name": "Algorithme de Shor",   "era": 8, "archetype": "distance", "trait": "antiDefense" },
+    { "id": "singularite",      "name": "Singularité",          "era": 8, "archetype": "elite",    "trait": "zone" }
+  ]
+}

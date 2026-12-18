@@ -1,0 +1,13 @@
+{
+  "tickRate": 60,
+  "laneLength": 1000,
+  "baseFront": 30,
+  "startBandwidth": 100,
+  "bountyRatio": 0.6,
+  "xpPerDamageDealt": 1,
+  "xpPerDamageTaken": 0.5,
+  "queueMax": 5,
+  "unitSpacing": 36,
+  "projectileSpeed": 400,
+  "meleeRangeMax": 40
+}

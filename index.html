@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#020a04" />
+  <title>Age of Network</title>
+  <link rel="stylesheet" href="./src/style.css" />
+</head>
+<body>
+  <div id="app">
+    <header id="hud-top">
+      <div class="base-info left">
+        <span class="label">TOI</span>
+        <div class="bar"><div id="hp-left" class="fill"></div></div>
+        <span id="hp-left-txt" class="num"></span>
+      </div>
+      <div class="era-info">
+        <div id="era-name">Ère 1 · ARPANET</div>
+        <div class="bar xp"><div id="xp-fill" class="fill"></div></div>
+        <span id="xp-txt" class="num"></span>
+      </div>
+      <div class="base-info right">
+        <span class="label">IA</span>
+        <div class="bar"><div id="hp-right" class="fill"></div></div>
+        <span id="hp-right-txt" class="num"></span>
+      </div>
+    </header>
+
+    <main id="stage">
+      <canvas id="game" width="640" height="230"></canvas>
+    </main>
+
+    <footer id="hud-bottom">
+      <div id="bandwidth" title="Bande passante">100 Mo</div>
+      <div id="unit-buttons"></div>
+      <div id="queue" title="File de production"></div>
+      <button id="btn-pause" aria-label="Pause">II</button>
+    </footer>
+
+    <section id="screen-menu" class="overlay">
+      <div class="panel">
+        <h1>AGE OF NETWORK</h1>
+        <p class="sub">De l'ARPANET au réseau quantique</p>
+        <button id="btn-play" class="big">Jouer contre l'IA</button>
+        <div class="help">
+          <p>Détruis l'infrastructure adverse en envoyant des attaques sur la ligne.</p>
+          <p><b>Rapide</b> bat <b>Distance</b> · <b>Distance</b> bat <b>Tank</b> · <b>Tank</b> bat <b>Rapide</b></p>
+          <p class="keys">Touches 1-3 : attaques · Échap / P : pause</p>
+        </div>
+        <p class="version">Prototype — étape 1</p>
+      </div>
+    </section>
+
+    <section id="screen-pause" class="overlay hidden">
+      <div class="panel">
+        <h2>PAUSE</h2>
+        <button id="btn-resume" class="big">Reprendre</button>
+        <button id="btn-quit">Abandonner</button>
+      </div>
+    </section>
+
+    <section id="screen-end" class="overlay hidden">
+      <div class="panel">
+        <h2 id="end-title">VICTOIRE</h2>
+        <table id="end-stats"></table>
+        <button id="btn-again" class="big">Rejouer</button>
+        <button id="btn-menu">Menu</button>
+      </div>
+    </section>
+
+    <div id="rotate-hint"><span>⟳</span>Tourne ton appareil en mode paysage</div>
+  </div>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
