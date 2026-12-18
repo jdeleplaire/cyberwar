@@ -1,5 +1,6 @@
 import { getEra, turretStats } from '../data/catalog.js';
 import { getSprite } from './sprites.js';
+import { buildUnitSprite, unitMove } from './unitSprites.js';
 import { BASE_DRAWERS, BASE_WIDTH } from './bases.js';
 
 export const VIEW_W = 640;
@@ -8,6 +9,7 @@ const GROUND_Y = 182;
 const UNIT_SCALE = 2; // sprites dessinés en pixels doublés
 const LANE_X0 = 40;
 const LANE_SCALE = 0.56; // 1000 unités de voie -> 560 px
+const LANE_LEN = 1000;
 // Emplacements de défense : position locale (base de gauche) au-dessus du sol.
 const SLOT_POS = [{ x: 50, y: 34 }, { x: 50, y: 52 }, { x: 50, y: 70 }, { x: 50, y: 88 }];
 const ICE = '#bff4ff';
@@ -27,9 +29,13 @@ export class Renderer {
     this.screenFlash = 0;
     this.fx = [];
     this.scanlines = this.#makeScanlines();
+    this.flip = 0; // 1 : la vue est inversée pour que le joueur local soit toujours à gauche
   }
 
-  lanePx(x) { return Math.round(LANE_X0 + x * LANE_SCALE); }
+  // Le camp local est toujours dessiné à gauche, avec la palette « joueur ».
+  setLocalSide(side) { this.flip = side; }
+  screenSide(side) { return side ^ this.flip; }
+  lanePx(x) { return Math.round(LANE_X0 + (this.flip ? LANE_LEN - x : x) * LANE_SCALE); }
 
   #makeScanlines() {
     const c = document.createElement('canvas');
@@ -44,7 +50,7 @@ export class Renderer {
   // Couleurs d'un camp pour une ère donnée (une unité garde la couleur de son ère).
   colorsFor(side, era) {
     const pal = getEra(era).palette;
-    return side === 0 ? [pal.player, pal.playerLight] : [pal.enemy, pal.enemyLight];
+    return this.screenSide(side) === 0 ? [pal.player, pal.playerLight] : [pal.enemy, pal.enemyLight];
   }
 
   sideColors(game, side) {
@@ -54,7 +60,7 @@ export class Renderer {
   render(game, alpha, events = game.drainEvents()) {
     this.frame++;
     const ctx = this.ctx;
-    const pal = getEra(game.players[0].era).palette;
+    const pal = getEra(game.players[this.flip].era).palette;
     this.#consumeEvents(game, events);
 
     this.#drawBackground(ctx, pal, game.tick);
@@ -83,9 +89,9 @@ export class Renderer {
         for (let i = 0; i < 10; i++) this.#spark(x + (fxRand() - 0.5) * 40, GROUND_Y - 8, c, 20);
       } else if (e.type === 'evolve') {
         const [c, l] = this.colorsFor(e.side, e.era);
-        const bx = e.side === 0 ? 38 : VIEW_W - 38;
+        const bx = this.screenSide(e.side) === 0 ? 38 : VIEW_W - 38;
         for (let i = 0; i < 60; i++) this.#spark(bx + (fxRand() - 0.5) * 40, GROUND_Y - fxRand() * 90, i % 2 ? c : l, 50);
-        if (e.side === 0) this.screenFlash = 1;
+        if (e.side === this.flip) this.screenFlash = 1;
       } else if (e.type === 'power') {
         this.#powerFx(game, e);
       } else if (e.type === 'beam' || e.type === 'orbital') {
@@ -98,12 +104,12 @@ export class Renderer {
           this.particles.push({ x: x + Math.cos(a) * 14, y: GROUND_Y - 12 + Math.sin(a) * 14, vx: -Math.cos(a) * 0.6, vy: -Math.sin(a) * 0.6, color: i % 2 ? '#b388ff' : '#fff', life: 30 });
         }
       } else if (e.type === 'decoyDown') {
-        const bx = e.side === 0 ? 14 + SLOT_POS[e.slot].x : VIEW_W - 14 - SLOT_POS[e.slot].x;
+        const bx = this.screenSide(e.side) === 0 ? 14 + SLOT_POS[e.slot].x : VIEW_W - 14 - SLOT_POS[e.slot].x;
         for (let i = 0; i < 12; i++) this.#spark(bx, GROUND_Y - SLOT_POS[e.slot].y, '#ffcc33', 30);
       } else if (e.type === 'death') {
         const [c, l] = this.sideColors(game, e.side);
         for (let i = 0; i < 14; i++) this.#spark(x, GROUND_Y - 12, i % 2 ? c : l, 30);
-        if (e.side === 1) this.floaters.push({ x, y: GROUND_Y - 34, text: `+${Math.round(e.bounty)}`, life: 50 });
+        if (e.side !== this.flip) this.floaters.push({ x, y: GROUND_Y - 34, text: `+${Math.round(e.bounty)}`, life: 50 });
       }
     }
   }
@@ -122,7 +128,7 @@ export class Renderer {
           }
         }
         break;
-      case 'pushBack': this.fx.push({ kind: 'wave', x: from, dir: e.side === 0 ? 1 : -1, life: 40, max: 40, c, l }); break;
+      case 'pushBack': this.fx.push({ kind: 'wave', x: from, dir: this.screenSide(e.side) === 0 ? 1 : -1, life: 40, max: 40, c, l }); break;
       case 'haste':
         for (const u of game.units) if (u.side === e.side) for (let i = 0; i < 5; i++) this.#spark(this.lanePx(u.x), GROUND_Y - 12, l, 25);
         break;
@@ -198,7 +204,7 @@ export class Renderer {
   #drawBase(ctx, game, p) {
     const era = getEra(p.era);
     const [c, l] = this.colorsFor(p.side, p.era);
-    const mirrored = p.side === 1;
+    const mirrored = this.screenSide(p.side) === 1;
     const x0 = mirrored ? VIEW_W - 14 - BASE_WIDTH : 14;
     const d = {
       g: GROUND_Y, c, l, pal: era.palette, t: game.tick, side: p.side, flash: p.base.flash > 0,
@@ -277,7 +283,7 @@ export class Renderer {
   // Bulle du Proxy et zone du Honeypot (repère écran).
   #drawShieldAndTrap(ctx, game, p, x0) {
     const pal = getEra(p.era).palette;
-    const light = p.side === 0 ? pal.playerLight : pal.enemyLight;
+    const light = this.screenSide(p.side) === 0 ? pal.playerLight : pal.enemyLight;
     const proxy = p.slots.find((t) => t && t.id === 'proxy');
     if (proxy) {
       const cx = x0 + 24;
@@ -303,25 +309,32 @@ export class Renderer {
   }
 
   #drawUnit(ctx, game, u, alpha) {
-    let [c, l] = this.colorsFor(u.side, u.def.era);
-    if (u.stun > 0) { c = ICE; l = '#ffffff'; }
+    const [c, l] = this.colorsFor(u.side, u.def.era);
     const frame = u.state === 'walk' ? (u.animTick >> 3) & 1 : 0;
-    const flash = u.flash > 0;
-    const spr = getSprite(u.def.archetype, frame, flash ? '#ffffff' : c, flash ? '#ffffff' : l, u.side === 1);
+    const tint = u.flash > 0 ? '#ffffff' : u.stun > 0 ? ICE : null;
+    const flip = this.screenSide(u.side) === 1;
+    const spr = buildUnitSprite(u.def.id, u.stun > 0 ? 0 : frame, c, l, flip, tint);
     const hasted = game.players[u.side].haste > 0;
     let x = u.prevX + (u.x - u.prevX) * alpha;
     if (u.state === 'attack' && u.def.melee && u.cooldown > u.def.attackTicks - 6) x += u.dir * 3; // coup
     const scale = u.def.mini ? 1 : UNIT_SCALE;
     const w = spr.width * scale;
     const h = spr.height * scale;
+    const dir = flip ? -1 : 1; // sens à l'écran
     // Le sprite est ancré "derrière" la position : son bord avant dépasse de 4 px,
     // ainsi deux unités au contact se touchent sans se superposer.
-    const front = this.lanePx(x) + u.dir * (u.def.mini ? 2 : 4);
-    const px = u.dir === 1 ? front - w : front;
-    const py = GROUND_Y - h;
+    const front = this.lanePx(x) + dir * (u.def.mini ? 2 : 4);
+    const px = dir === 1 ? front - w : front;
+    let py = GROUND_Y - h;
+    if (unitMove(u.def.id) === 'hover') {
+      const lift = (u.def.mini ? 3 : 5) + (u.stun > 0 ? 0 : Math.round(Math.sin((this.frame + u.id * 13) / 9) * (u.def.mini ? 1 : 2)));
+      py -= lift;
+      ctx.fillStyle = 'rgba(0,0,0,0.45)';
+      ctx.fillRect(px + (w >> 2), GROUND_Y - 2, w >> 1, 2);
+    }
     if (hasted && u.state === 'walk') {                       // traînée de vitesse
       ctx.globalAlpha = 0.3;
-      ctx.drawImage(spr, px - u.dir * 6, py, w, h);
+      ctx.drawImage(spr, px - dir * 6, py, w, h);
       ctx.globalAlpha = 1;
     }
     ctx.drawImage(spr, px, py, w, h);
@@ -331,7 +344,7 @@ export class Renderer {
       const bx = px + ((w - bw) >> 1);
       ctx.fillStyle = '#300';
       ctx.fillRect(bx, py - 4, bw, 2);
-      ctx.fillStyle = u.side === 0 ? '#3f6' : '#f63';
+      ctx.fillStyle = u.side === this.flip ? '#3f6' : '#f63';
       ctx.fillRect(bx, py - 4, Math.max(1, Math.round((bw * u.hp) / u.maxHp)), 2);
     }
   }
@@ -346,7 +359,7 @@ export class Renderer {
     const y = GROUND_Y - 16 - alt * (1 - t) - Math.sin(Math.PI * t) * (slot != null ? 6 : 18);
     const px = this.lanePx(x);
     ctx.fillStyle = c;
-    ctx.fillRect(px - (pr.side === 0 ? 4 : -2), Math.round(y), 2, 1);
+    ctx.fillRect(px - (this.screenSide(pr.side) === 0 ? 4 : -2), Math.round(y), 2, 1);
     ctx.fillStyle = l;
     ctx.fillRect(px - 1, Math.round(y) - 1, 3, 3);
   }

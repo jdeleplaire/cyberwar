@@ -3,14 +3,15 @@
 Jeu de stratégie sur une voie, inspiré d'*Age of War* : deux infrastructures réseau
 s'affrontent, de l'ARPANET jusqu'au réseau quantique.
 
-**État : étape 4** : 8 ères, défenses, pouvoirs spéciaux et IA à 3 niveaux (Facile / Normal / Difficile).
+**État : étape 5** : 8 ères, défenses, pouvoirs spéciaux, IA à 3 niveaux (Facile / Normal / Difficile),
+JcJ en ligne 1 contre 1 (PeerJS, lockstep) et 32 sprites d'unités uniques.
 
 ## Lancer
 
 ```bash
 npm install
 npm run dev      # http://localhost:5173
-npm test         # tests de simulation (déterminisme, équilibrage)
+npm test         # tests de simulation (déterminisme, équilibrage, lockstep)
 npm run build    # site statique dans dist/
 ```
 
@@ -25,6 +26,24 @@ npm run build    # site statique dans dist/
 | Pause | Échap / P / bouton II | bouton II |
 
 Mode test : ajouter `?debug` à l'URL, puis la touche **X** donne de l'XP, de la bande passante et recharge le pouvoir, **T** avance l'horloge d'une minute (solo).
+
+## JcJ en ligne
+
+*Jouer → JcJ en ligne* : un joueur **crée** la partie et transmet le code à 6 caractères, l'autre le **saisit**.
+Un lien `…/?join=CODE` ouvre directement l'écran avec le code pré-rempli.
+
+- **Sans serveur de jeu** : le serveur PeerJS public sert seulement à se trouver ; ensuite les navigateurs
+  échangent directement (WebRTC). Sur certains réseaux très fermés (entreprise, 4G avec double NAT),
+  la connexion directe peut échouer.
+- **Lockstep déterministe** (`src/net/lockstep.js`) : seules les commandes circulent. Une commande est jouée
+  quelques ticks plus tard des deux côtés (délai calculé d'après le ping, 67 à 250 ms). Si les commandes
+  adverses manquent, la simulation attend. Une empreinte de l'état est comparée chaque seconde
+  (désynchronisation → partie annulée).
+- **Déconnexion** : reconnexion automatique ; au-delà de 15 s sans nouvelles, victoire par forfait.
+  Pas de pause en ligne (Échap ouvre un menu, la partie continue).
+- Chacun se voit à gauche, dans sa couleur.
+- Test en local : `npx peerjs --port 9000 -H 127.0.0.1`, puis ouvrir deux onglets sur
+  `http://localhost:5173/?peerHost=127.0.0.1&peerPort=9000`.
 
 ## IA
 
@@ -54,8 +73,9 @@ src/
   entities/  Base, Unit, Turret, Projectile
   data/      rules.json, eras.json, units.json, turrets.json, powers.json, catalog.js
   ai/        bot.js, levels.json
-  ui/        renderer.js (canvas pixel art), bases.js (une base par ère), sprites.js, hud.js, input.js
-  net/       (étape 5)
+  ui/        renderer.js (canvas pixel art), bases.js (une base par ère), unitSprites.js (32 unités),
+             sprites.js (défenses), hud.js, input.js
+  net/       lockstep.js (synchro), peer.js (PeerJS), online.js (partie en ligne), code.js
   audio/     (étape 6)
 ```
 
@@ -64,7 +84,9 @@ src/
 - **Équilibrage** : les stats sont calculées depuis les archétypes (`units.json`) et les multiplicateurs
   d'ère (`eras.json`) : coût ×1,5, PV ×1,6, dégâts ×1,6 par ère. Un champ `overrides` sur une unité
   permet de corriger une valeur à la main.
-- **Sprites** : chaînes de caractères dans `ui/sprites.js`, faciles à retoucher ou à remplacer.
+- **Sprites** : chaînes de caractères dans `ui/unitSprites.js` (une unité = un dessin + un mode de déplacement :
+  pattes, roues, lévitation ou reptation, animés automatiquement) et `ui/sprites.js` (défenses).
+  Contour, couleur de l'ère, reflet et ombre sont calculés : un même dessin sert aux deux camps et à toutes les palettes.
 
 ## Déploiement
 
