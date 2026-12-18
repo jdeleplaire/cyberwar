@@ -29,6 +29,8 @@ export class Renderer {
     this.screenFlash = 0;
     this.fx = [];
     this.scanlines = this.#makeScanlines();
+    this.shakeAmt = 0;
+    this.shakeEnabled = true;
     this.flip = 0; // 1 : la vue est inversée pour que le joueur local soit toujours à gauche
   }
 
@@ -63,12 +65,21 @@ export class Renderer {
     const pal = getEra(game.players[this.flip].era).palette;
     this.#consumeEvents(game, events);
 
+    const shaking = this.shakeEnabled && this.shakeAmt > 0.3;
+    if (shaking) {
+      ctx.save();
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+      ctx.translate(Math.round((fxRand() - 0.5) * 2 * this.shakeAmt), Math.round((fxRand() - 0.5) * 2 * this.shakeAmt));
+    }
+    this.shakeAmt *= 0.88;
     this.#drawBackground(ctx, pal, game.tick);
     for (const p of game.players) this.#drawBase(ctx, game, p);
     for (const u of game.units) this.#drawUnit(ctx, game, u, alpha);
     for (const pr of game.projectiles) this.#drawProjectile(ctx, game, pr, alpha);
     this.#drawParticles(ctx);
     this.#drawFx(ctx);
+    if (shaking) ctx.restore();
     if (this.screenFlash > 0) {
       ctx.fillStyle = `rgba(255,255,255,${this.screenFlash * 0.8})`;
       ctx.fillRect(0, 0, VIEW_W, VIEW_H);
@@ -83,6 +94,7 @@ export class Renderer {
       if (e.type === 'hit') {
         const [c] = this.sideColors(game, 1 - e.side);
         const y = e.kind === 'base' ? GROUND_Y - 20 - fxRand() * 30 : GROUND_Y - 12;
+        if (e.kind === 'base' && e.side === this.flip) this.shake(Math.min(3, 1 + e.amount / 60));
         for (let i = 0; i < 3; i++) this.#spark(x, y, c, 14);
       } else if (e.type === 'splash') {
         const [c] = this.colorsFor(e.side, e.era);
@@ -91,12 +103,13 @@ export class Renderer {
         const [c, l] = this.colorsFor(e.side, e.era);
         const bx = this.screenSide(e.side) === 0 ? 38 : VIEW_W - 38;
         for (let i = 0; i < 60; i++) this.#spark(bx + (fxRand() - 0.5) * 40, GROUND_Y - fxRand() * 90, i % 2 ? c : l, 50);
-        if (e.side === this.flip) this.screenFlash = 1;
+        if (e.side === this.flip) { this.screenFlash = 1; this.shake(4); }
       } else if (e.type === 'power') {
         this.#powerFx(game, e);
       } else if (e.type === 'beam' || e.type === 'orbital') {
         const [c, l] = this.colorsFor(e.side, game.players[e.side].era);
         this.fx.push({ kind: 'vbeam', x, life: 24, max: 24, c, l });
+        this.shake(e.type === 'beam' ? 4 : 2);
         for (let i = 0; i < 16; i++) this.#spark(x, GROUND_Y - 4, i % 2 ? c : l, 30);
       } else if (e.type === 'convert') {
         for (let i = 0; i < 24; i++) {
@@ -114,12 +127,15 @@ export class Renderer {
     }
   }
 
+  shake(amount) { this.shakeAmt = Math.max(this.shakeAmt, amount); }
+
   #powerFx(game, e) {
     const [c, l] = this.colorsFor(e.side, e.era);
     const from = e.side === 0 ? this.lanePx(30) : this.lanePx(970);
     switch (e.effect) {
       case 'freeze': this.fx.push({ kind: 'tint', color: '120,220,255', life: 30, max: 30 }); break;
       case 'damageAll':
+        this.shake(3);
         if (e.power === 'faisceau') this.fx.push({ kind: 'hbeam', life: 30, max: 30, c, l, side: e.side });
         else {
           for (const u of game.units) {

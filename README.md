@@ -3,8 +3,8 @@
 Jeu de stratégie sur une voie, inspiré d'*Age of War* : deux infrastructures réseau
 s'affrontent, de l'ARPANET jusqu'au réseau quantique.
 
-**État : étape 5** : 8 ères, défenses, pouvoirs spéciaux, IA à 3 niveaux (Facile / Normal / Difficile),
-JcJ en ligne 1 contre 1 (PeerJS, lockstep) et 32 sprites d'unités uniques.
+**Version 1.0** : 8 ères, 32 unités, défenses, pouvoirs spéciaux, IA à 3 niveaux (Facile / Normal / Difficile),
+JcJ en ligne 1 contre 1 (PeerJS, lockstep), tutoriel guidé, sons et musique 8 bits.
 
 ## Lancer
 
@@ -24,8 +24,26 @@ npm run build    # site statique dans dist/
 | Défenses (acheter, améliorer, vendre) | D ou bouton | bouton Défenses |
 | Pouvoir spécial | Q ou bouton | bouton Pouvoir |
 | Pause | Échap / P / bouton II | bouton II |
+| Couper le son | M ou bouton SON | bouton SON |
 
 Mode test : ajouter `?debug` à l'URL, puis la touche **X** donne de l'XP, de la bande passante et recharge le pouvoir, **T** avance l'horloge d'une minute (solo).
+
+## Tutoriel, options, sauvegarde
+
+- **Tutoriel** (menu ou écran de mode) : une vraie partie contre l'IA Facile en 6 étapes ; le bouton à utiliser
+  est surligné et l'étape avance dès que l'action est faite. Proposé en premier tant qu'il n'a pas été vu.
+- **Options** : effets sonores, musique, volume, secousses d'écran, plein écran (Android / PC), effacement des stats.
+- **localStorage** (clé `age-of-network`, toujours dans un `try/catch`) : options, difficulté, tutoriel vu,
+  victoires par niveau et en ligne. Le jeu fonctionne sans (navigation privée).
+
+## Sons
+
+Tout est synthétisé avec Web Audio (`src/audio/sfx.js`), aucun fichier à charger :
+bruitages par événement de la simulation (spatialisés gauche / droite, limités en cadence pendant les grosses mêlées),
+un son par pouvoir, jingles de victoire / défaite, musique chiptune procédurale dont le tempo monte avec l'ère.
+**À chaque évolution : la poignée de main du modem 56k** (tonalité, numérotation DTMF « 3615… », porteuse 2100 Hz,
+gazouillis V.8, « bong-bong », souffle d'entraînement). L'audio démarre au premier clic ou à la première touche
+(règle des navigateurs).
 
 ## JcJ en ligne
 
@@ -74,9 +92,9 @@ src/
   data/      rules.json, eras.json, units.json, turrets.json, powers.json, catalog.js
   ai/        bot.js, levels.json
   ui/        renderer.js (canvas pixel art), bases.js (une base par ère), unitSprites.js (32 unités),
-             sprites.js (défenses), hud.js, input.js
+             sprites.js (défenses), hud.js, input.js, tutorial.js
   net/       lockstep.js (synchro), peer.js (PeerJS), online.js (partie en ligne), code.js
-  audio/     (étape 6)
+  audio/     sfx.js (bruitages, modem 56k, musique)
 ```
 
 - **Simulation pure** : `Game.step(commands)` ne dépend ni du DOM, ni du temps réel, ni de `Math.random()`.
