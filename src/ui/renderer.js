@@ -1,4 +1,4 @@
-import { getEra } from '../data/catalog.js';
+import { getEra, turretStats } from '../data/catalog.js';
 import { getSprite } from './sprites.js';
 import { BASE_DRAWERS, BASE_WIDTH } from './bases.js';
 
@@ -8,6 +8,9 @@ const GROUND_Y = 182;
 const UNIT_SCALE = 2; // sprites dessinés en pixels doublés
 const LANE_X0 = 40;
 const LANE_SCALE = 0.56; // 1000 unités de voie -> 560 px
+// Emplacements de défense : position locale (base de gauche) au-dessus du sol.
+const SLOT_POS = [{ x: 50, y: 34 }, { x: 50, y: 52 }, { x: 50, y: 70 }, { x: 50, y: 88 }];
+const ICE = '#bff4ff';
 
 // Aléa purement visuel (particules) : n'influence jamais la simulation.
 let fxSeed = 1234567;
@@ -22,6 +25,7 @@ export class Renderer {
     this.floaters = [];
     this.frame = 0;
     this.screenFlash = 0;
+    this.fx = [];
     this.scanlines = this.#makeScanlines();
   }
 
@@ -58,6 +62,7 @@ export class Renderer {
     for (const u of game.units) this.#drawUnit(ctx, game, u, alpha);
     for (const pr of game.projectiles) this.#drawProjectile(ctx, game, pr, alpha);
     this.#drawParticles(ctx);
+    this.#drawFx(ctx);
     if (this.screenFlash > 0) {
       ctx.fillStyle = `rgba(255,255,255,${this.screenFlash * 0.8})`;
       ctx.fillRect(0, 0, VIEW_W, VIEW_H);
@@ -81,10 +86,76 @@ export class Renderer {
         const bx = e.side === 0 ? 38 : VIEW_W - 38;
         for (let i = 0; i < 60; i++) this.#spark(bx + (fxRand() - 0.5) * 40, GROUND_Y - fxRand() * 90, i % 2 ? c : l, 50);
         if (e.side === 0) this.screenFlash = 1;
+      } else if (e.type === 'power') {
+        this.#powerFx(game, e);
+      } else if (e.type === 'beam' || e.type === 'orbital') {
+        const [c, l] = this.colorsFor(e.side, game.players[e.side].era);
+        this.fx.push({ kind: 'vbeam', x, life: 24, max: 24, c, l });
+        for (let i = 0; i < 16; i++) this.#spark(x, GROUND_Y - 4, i % 2 ? c : l, 30);
+      } else if (e.type === 'convert') {
+        for (let i = 0; i < 24; i++) {
+          const a = (i / 24) * Math.PI * 2;
+          this.particles.push({ x: x + Math.cos(a) * 14, y: GROUND_Y - 12 + Math.sin(a) * 14, vx: -Math.cos(a) * 0.6, vy: -Math.sin(a) * 0.6, color: i % 2 ? '#b388ff' : '#fff', life: 30 });
+        }
+      } else if (e.type === 'decoyDown') {
+        const bx = e.side === 0 ? 14 + SLOT_POS[e.slot].x : VIEW_W - 14 - SLOT_POS[e.slot].x;
+        for (let i = 0; i < 12; i++) this.#spark(bx, GROUND_Y - SLOT_POS[e.slot].y, '#ffcc33', 30);
       } else if (e.type === 'death') {
         const [c, l] = this.sideColors(game, e.side);
         for (let i = 0; i < 14; i++) this.#spark(x, GROUND_Y - 12, i % 2 ? c : l, 30);
         if (e.side === 1) this.floaters.push({ x, y: GROUND_Y - 34, text: `+${Math.round(e.bounty)}`, life: 50 });
+      }
+    }
+  }
+
+  #powerFx(game, e) {
+    const [c, l] = this.colorsFor(e.side, e.era);
+    const from = e.side === 0 ? this.lanePx(30) : this.lanePx(970);
+    switch (e.effect) {
+      case 'freeze': this.fx.push({ kind: 'tint', color: '120,220,255', life: 30, max: 30 }); break;
+      case 'damageAll':
+        if (e.power === 'faisceau') this.fx.push({ kind: 'hbeam', life: 30, max: 30, c, l, side: e.side });
+        else {
+          for (const u of game.units) {
+            if (u.side === e.side) continue;
+            for (let i = 0; i < 6; i++) this.particles.push({ x: this.lanePx(u.x) + (fxRand() - 0.5) * 16, y: 10 + fxRand() * 40, vx: 0, vy: 1.5 + fxRand(), color: i % 2 ? c : l, life: 70 });
+          }
+        }
+        break;
+      case 'pushBack': this.fx.push({ kind: 'wave', x: from, dir: e.side === 0 ? 1 : -1, life: 40, max: 40, c, l }); break;
+      case 'haste':
+        for (const u of game.units) if (u.side === e.side) for (let i = 0; i < 5; i++) this.#spark(this.lanePx(u.x), GROUND_Y - 12, l, 25);
+        break;
+      default: break;
+    }
+  }
+
+  #drawFx(ctx) {
+    this.fx = this.fx.filter((f) => f.life > 0);
+    for (const f of this.fx) {
+      const k = f.life / f.max;
+      f.life--;
+      if (f.kind === 'tint') {
+        ctx.fillStyle = `rgba(${f.color},${0.35 * k})`;
+        ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+      } else if (f.kind === 'hbeam') {
+        const h = Math.max(1, Math.round(8 * k));
+        ctx.fillStyle = f.c;
+        ctx.fillRect(LANE_X0, GROUND_Y - 12 - h, VIEW_W - 2 * LANE_X0, h * 2);
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(LANE_X0, GROUND_Y - 12 - (h >> 1), VIEW_W - 2 * LANE_X0, Math.max(1, h));
+      } else if (f.kind === 'vbeam') {
+        const w = Math.max(1, Math.round(6 * k));
+        ctx.fillStyle = f.c;
+        ctx.fillRect(f.x - w, 0, w * 2, GROUND_Y);
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(f.x - (w >> 1), 0, Math.max(1, w), GROUND_Y);
+      } else if (f.kind === 'wave') {
+        const x = f.x + f.dir * (1 - k) * (VIEW_W - 2 * LANE_X0);
+        ctx.fillStyle = f.l;
+        ctx.globalAlpha = k;
+        for (let i = 0; i < 3; i++) ctx.fillRect(Math.round(x - f.dir * i * 6), GROUND_Y - 40 + i * 4, 2, 40 - i * 8);
+        ctx.globalAlpha = 1;
       }
     }
   }
@@ -144,7 +215,9 @@ export class Renderer {
     const realLabel = d.label;
     d.label = (...args) => labels.push(args);
     (BASE_DRAWERS[era.baseSprite] ?? BASE_DRAWERS.imp)(ctx, d);
+    this.#drawTurrets(ctx, game, p, d);
     ctx.restore();
+    this.#drawShieldAndTrap(ctx, game, p, x0);
     for (const args of labels) realLabel(...args);
 
     // Base endommagée : fumée
@@ -154,11 +227,88 @@ export class Renderer {
     }
   }
 
+  // Défenses : dessinées dans le repère local (déjà en miroir pour la base de droite).
+  // Leur apparence change avec l'ère : socle rétro, puis antenne, halo néon, lévitation.
+  #drawTurrets(ctx, game, p, d) {
+    const tier = p.era <= 2 ? 0 : p.era <= 4 ? 1 : p.era <= 6 ? 2 : 3;
+    const top = SLOT_POS[p.slotsUnlocked - 1].y + 6;
+    ctx.fillStyle = d.pal.accent;
+    ctx.fillRect(55, GROUND_Y - top, 2, top);                 // mât
+    for (let i = 0; i < p.slotsUnlocked; i++) {
+      const pos = SLOT_POS[i];
+      const t = p.slots[i];
+      const y = GROUND_Y - pos.y;
+      ctx.fillStyle = d.pal.accent;
+      ctx.fillRect(pos.x - 1, y + 8, 12, 1);                  // console
+      if (!t) {
+        ctx.fillStyle = d.c;
+        ctx.globalAlpha = 0.35;
+        ctx.fillRect(pos.x, y, 2, 1); ctx.fillRect(pos.x, y, 1, 2);
+        ctx.fillRect(pos.x + 8, y + 7, 2, 1); ctx.fillRect(pos.x + 9, y + 6, 1, 2);
+        ctx.globalAlpha = 1;
+        continue;
+      }
+      const s = turretStats(t.id, p.era, t.level);
+      const down = s.kind === 'honeypot' && t.downTicks > 0;
+      const bob = tier === 3 ? Math.round(Math.sin((d.t + i * 20) / 15)) : 0;
+      const ty = y + bob;
+      if (tier === 0) { ctx.fillStyle = '#000'; ctx.fillRect(pos.x - 1, ty - 1, 12, 9); }
+      if (tier === 1) { ctx.fillStyle = d.l; ctx.fillRect(pos.x + 2, ty - 3, 1, 3); }
+      const spr = getSprite(`t_${t.id}`, 0, down ? '#555' : d.c, down ? '#888' : d.l, false);
+      if (tier >= 2 && !down) {
+        const glow = getSprite(`t_${t.id}`, 0, d.l, d.l, false);
+        ctx.globalAlpha = 0.35 + 0.15 * Math.sin(d.t / 8);
+        for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) ctx.drawImage(glow, pos.x + ox, ty + oy);
+        ctx.globalAlpha = 1;
+      }
+      ctx.drawImage(spr, pos.x, ty);
+      if (t.fired > 0) { ctx.fillStyle = '#fff'; ctx.fillRect(pos.x + 10, ty + 3, 2, 1); }
+      for (let l = 0; l < t.level; l++) { ctx.fillStyle = '#ffe066'; ctx.fillRect(pos.x + l * 3, ty + 10, 2, 1); }
+      if (s.kind === 'honeypot' && t.decoyHp !== null) {
+        const ratio = down ? 1 - t.downTicks / s.recoverTicks : t.decoyHp / t.maxDecoy(game);
+        ctx.fillStyle = '#333'; ctx.fillRect(pos.x - 3, ty, 1, 7);
+        ctx.fillStyle = down ? '#888' : '#ffcc33';
+        const h = Math.round(7 * Math.max(0, Math.min(1, ratio)));
+        ctx.fillRect(pos.x - 3, ty + 7 - h, 1, h);
+      }
+    }
+  }
+
+  // Bulle du Proxy et zone du Honeypot (repère écran).
+  #drawShieldAndTrap(ctx, game, p, x0) {
+    const pal = getEra(p.era).palette;
+    const light = p.side === 0 ? pal.playerLight : pal.enemyLight;
+    const proxy = p.slots.find((t) => t && t.id === 'proxy');
+    if (proxy) {
+      const cx = x0 + 24;
+      const r = 46;
+      ctx.fillStyle = light;
+      ctx.globalAlpha = p.base.flash > 0 ? 0.9 : 0.25 + 0.1 * Math.sin(game.tick / 12);
+      for (let a = 0; a <= 180; a += 3) {
+        const rad = (a * Math.PI) / 180;
+        ctx.fillRect(Math.round(cx + Math.cos(rad) * r), Math.round(GROUND_Y - Math.sin(rad) * r * 1.6), 1, 1);
+      }
+      ctx.globalAlpha = 1;
+    }
+    for (const t of p.slots) {
+      if (!t || t.id !== 'honeypot' || t.downTicks > 0) continue;
+      const s = turretStats(t.id, p.era, t.level);
+      const a = this.lanePx(p.base.front);
+      const b = this.lanePx(p.base.front + (p.side === 0 ? s.range : -s.range));
+      ctx.fillStyle = '#ffcc33';
+      ctx.globalAlpha = 0.5;
+      for (let x = Math.min(a, b); x < Math.max(a, b); x += 4) ctx.fillRect(x + ((game.tick >> 3) % 4), GROUND_Y + 2, 2, 1);
+      ctx.globalAlpha = 1;
+    }
+  }
+
   #drawUnit(ctx, game, u, alpha) {
-    const [c, l] = this.colorsFor(u.side, u.def.era);
+    let [c, l] = this.colorsFor(u.side, u.def.era);
+    if (u.stun > 0) { c = ICE; l = '#ffffff'; }
     const frame = u.state === 'walk' ? (u.animTick >> 3) & 1 : 0;
     const flash = u.flash > 0;
     const spr = getSprite(u.def.archetype, frame, flash ? '#ffffff' : c, flash ? '#ffffff' : l, u.side === 1);
+    const hasted = game.players[u.side].haste > 0;
     let x = u.prevX + (u.x - u.prevX) * alpha;
     if (u.state === 'attack' && u.def.melee && u.cooldown > u.def.attackTicks - 6) x += u.dir * 3; // coup
     const scale = u.def.mini ? 1 : UNIT_SCALE;
@@ -169,7 +319,13 @@ export class Renderer {
     const front = this.lanePx(x) + u.dir * (u.def.mini ? 2 : 4);
     const px = u.dir === 1 ? front - w : front;
     const py = GROUND_Y - h;
+    if (hasted && u.state === 'walk') {                       // traînée de vitesse
+      ctx.globalAlpha = 0.3;
+      ctx.drawImage(spr, px - u.dir * 6, py, w, h);
+      ctx.globalAlpha = 1;
+    }
     ctx.drawImage(spr, px, py, w, h);
+    if (u.slow > 0 && (this.frame >> 4) % 2) { ctx.fillStyle = '#ffcc33'; ctx.fillRect(px + (w >> 1), py - 2, 2, 2); }
     if (u.hp < u.maxHp) {
       const bw = u.def.mini ? 8 : 14;
       const bx = px + ((w - bw) >> 1);
@@ -185,7 +341,9 @@ export class Renderer {
     const x = pr.prevX + (pr.x - pr.prevX) * alpha;
     const span = Math.abs(pr.endX - pr.startX) || 1;
     const t = Math.min(1, Math.abs(x - pr.startX) / span);
-    const y = GROUND_Y - 16 - Math.sin(Math.PI * t) * 18;
+    const slot = pr.source.slot;
+    const alt = slot != null ? SLOT_POS[slot].y - 16 : 0;
+    const y = GROUND_Y - 16 - alt * (1 - t) - Math.sin(Math.PI * t) * (slot != null ? 6 : 18);
     const px = this.lanePx(x);
     ctx.fillStyle = c;
     ctx.fillRect(px - (pr.side === 0 ? 4 : -2), Math.round(y), 2, 1);

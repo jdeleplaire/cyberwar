@@ -1,0 +1,23 @@
+{
+  "cooldown": 60,
+  "initialCooldown": 30,
+  "_doc": "damage = multiple des PV du tank de l'ère du lanceur",
+  "powers": {
+    "coupure":     { "name": "Coupure de ligne",   "era": 1, "effect": "freeze",    "duration": 3,
+                     "desc": "Gèle les ennemis 3 s" },
+    "saturation":  { "name": "3615 Saturation",    "era": 2, "effect": "damageAll", "damage": 0.25,
+                     "desc": "Dégâts légers à tous les ennemis" },
+    "handshake":   { "name": "Handshake strident", "era": 3, "effect": "pushBack",  "distance": 150, "damage": 0.15,
+                     "desc": "Repousse les ennemis" },
+    "synchro":     { "name": "Synchro",            "era": 4, "effect": "haste",     "duration": 5, "bonus": 0.5,
+                     "desc": "+50 % de vitesse et de cadence aux alliés 5 s" },
+    "faisceau":    { "name": "Faisceau lumineux",  "era": 5, "effect": "damageAll", "damage": 0.6,
+                     "desc": "Rayon qui frappe toute la voie" },
+    "frappe":      { "name": "Frappe laser",       "era": 6, "effect": "strike",    "damage": 2.5,
+                     "desc": "Gros dégâts sur l'ennemi le plus résistant" },
+    "pluie":       { "name": "Pluie orbitale",     "era": 7, "effect": "barrage",   "strikes": 8, "damage": 0.5, "radius": 40, "interval": 0.2,
+                     "desc": "8 frappes aléatoires" },
+    "intrication": { "name": "Intrication",        "era": 8, "effect": "convert",
+                     "desc": "Convertit l'ennemi le plus avancé" }
+  }
+}

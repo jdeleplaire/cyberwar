@@ -85,3 +85,52 @@ test('IA contre IA : rythme des ères (mesure)', () => {
     console.log(`  seed ${seed} : ${g.over ? `vainqueur ${g.winner}` : 'pas de vainqueur'} à ${mmss(g.tick)} | ères J0 ${g.players[0].era} [${evo[0]}] | J1 ${g.players[1].era} [${evo[1]}]`);
   }
 });
+
+test('défenses : achat, amélioration, revente à 50 %', () => {
+  const g = new Game({ seed: 1 });
+  const p = g.players[0];
+  p.bandwidth = 1000;
+  g.step([{ player: 0, type: 'build', slot: 0, turretId: 'pare_feu' }]);
+  assert.equal(p.slots[0].id, 'pare_feu');
+  g.step([{ player: 0, type: 'build', slot: 2, turretId: 'proxy' }]); // emplacement verrouillé
+  assert.equal(p.slots[2], null);
+  g.step([{ player: 0, type: 'unlock' }]);
+  assert.equal(p.slotsUnlocked, 3);
+  g.step([{ player: 0, type: 'upgrade', slot: 0 }]);
+  assert.equal(p.slots[0].level, 2);
+  const invested = p.slots[0].invested;
+  const before = p.bandwidth;
+  g.step([{ player: 0, type: 'sell', slot: 0 }]);
+  assert.equal(p.slots[0], null);
+  assert.ok(Math.abs(p.bandwidth - before - Math.floor(invested * 0.5)) < 0.2);
+});
+
+test('défenses : le pare-feu tire et le proxy protège la base', () => {
+  const g = new Game({ seed: 1 });
+  g.players[0].bandwidth = 1000;
+  g.players[1].bandwidth = 1000;
+  g.step([{ player: 0, type: 'build', slot: 0, turretId: 'pare_feu' }, { player: 1, type: 'train', unitId: 'boucle_routage' }]);
+  for (let i = 0; i < 60 * 30; i++) g.step();
+  assert.ok(g.players[0].stats.damageDealt > 0, 'le pare-feu a infligé des dégâts');
+  const g2 = new Game({ seed: 1 });
+  g2.players[0].bandwidth = 1000;
+  g2.step([{ player: 0, type: 'build', slot: 0, turretId: 'proxy' }]);
+  g2.dealDamage({ side: 1, archetype: 'rapide', ranged: false, trait: null }, g2.players[0].base, 100);
+  assert.equal(g2.players[0].base.hp, 500 - 70);
+});
+
+test('pouvoirs : recharge, gel, intrication', () => {
+  const g = new Game({ seed: 1 });
+  g.players[1].bandwidth = 1000;
+  g.step([{ player: 1, type: 'train', unitId: 'paquet_perdu' }]);
+  for (let i = 0; i < 120; i++) g.step();
+  g.step([{ player: 0, type: 'power' }]);
+  assert.equal(g.players[0].stats.powersUsed, 0, 'pas prêt avant 30 s');
+  g.players[0].powerCooldown = 0;
+  g.step([{ player: 0, type: 'power' }]);
+  assert.ok(g.units[0].stun > 0, 'unité gelée');
+  g.players[0].era = 8;
+  g.players[0].powerCooldown = 0;
+  g.step([{ player: 0, type: 'power' }]);
+  assert.equal(g.units[0].side, 0, 'unité convertie');
+});

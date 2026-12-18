@@ -1,21 +1,21 @@
 {
-  "multipliers": { "cost": 1.5, "hp": 1.6, "damage": 1.6 },
+  "multipliers": {"cost": 1.5, "hp": 1.6, "damage": 1.6},
   "eras": [
-    { "id": "arpanet",   "name": "ARPANET",        "baseSprite": "imp",       "baseHp": 500,   "income": 3,    "xpToNext": 1000,
-      "palette": { "bg": "#020a04", "ground": "#0b2a14", "accent": "#1a7a36", "player": "#33ff66", "playerLight": "#c8ffd6", "enemy": "#ffb000", "enemyLight": "#ffe2a0" } },
-    { "id": "minitel",   "name": "Minitel",        "baseSprite": "minitel",   "baseHp": 800,   "income": 4.5,  "xpToNext": 2000,
-      "palette": { "bg": "#15130f", "ground": "#3a352b", "accent": "#6b6250", "player": "#e8dcc0", "playerLight": "#fff8e6", "enemy": "#ff7a59", "enemyLight": "#ffc2b0" } },
-    { "id": "modem56k",  "name": "Modem 56k",      "baseSprite": "modem",     "baseHp": 1300,  "income": 6.8,  "xpToNext": 3500,
-      "palette": { "bg": "#08142a", "ground": "#14304f", "accent": "#2a5a8a", "player": "#5ad1ff", "playerLight": "#c9f0ff", "enemy": "#ff5a8a", "enemyLight": "#ffc0d4" } },
-    { "id": "adsl",      "name": "ADSL",           "baseSprite": "adsl",      "baseHp": 2050,  "income": 10.1, "xpToNext": 6000,
-      "palette": { "bg": "#10061e", "ground": "#2a1440", "accent": "#5a2a8a", "player": "#7dff5a", "playerLight": "#d4ffc8", "enemy": "#ff8c1a", "enemyLight": "#ffd2a0" } },
-    { "id": "fibre",     "name": "Fibre optique",  "baseSprite": "fibre",     "baseHp": 3300,  "income": 15.2, "xpToNext": 10000,
-      "palette": { "bg": "#05010f", "ground": "#1a0a33", "accent": "#3d1a7a", "player": "#00f0ff", "playerLight": "#bffbff", "enemy": "#ff00c8", "enemyLight": "#ffb3ee" } },
-    { "id": "laser",     "name": "Laser",          "baseSprite": "laser",     "baseHp": 5250,  "income": 22.8, "xpToNext": 17000,
-      "palette": { "bg": "#0a0010", "ground": "#22002e", "accent": "#55006e", "player": "#39ff14", "playerLight": "#c6ffb8", "enemy": "#ff073a", "enemyLight": "#ffa8b8" } },
-    { "id": "satellite", "name": "Satellite",      "baseSprite": "satellite", "baseHp": 8400,  "income": 34.2, "xpToNext": 28000,
-      "palette": { "bg": "#000008", "ground": "#101028", "accent": "#2a2a5a", "player": "#9be7ff", "playerLight": "#e6f9ff", "enemy": "#ffd23f", "enemyLight": "#fff0b8" } },
-    { "id": "quantique", "name": "Quantique",      "baseSprite": "quantum",   "baseHp": 13400, "income": 51.3, "xpToNext": null,
-      "palette": { "bg": "#07000f", "ground": "#1e0a2e", "accent": "#4a1a6e", "player": "#b388ff", "playerLight": "#e9dcff", "enemy": "#ff6ec7", "enemyLight": "#ffd0ec" } }
+    { "id": "arpanet", "name": "ARPANET", "baseSprite": "imp", "baseHp": 500, "income": 3, "xpToNext": 1000, "power": "coupure",
+      "palette": {"bg": "#020a04", "ground": "#0b2a14", "accent": "#1a7a36", "player": "#33ff66", "playerLight": "#c8ffd6", "enemy": "#ffb000", "enemyLight": "#ffe2a0"} },
+    { "id": "minitel", "name": "Minitel", "baseSprite": "minitel", "baseHp": 800, "income": 4.5, "xpToNext": 2000, "power": "saturation",
+      "palette": {"bg": "#15130f", "ground": "#3a352b", "accent": "#6b6250", "player": "#e8dcc0", "playerLight": "#fff8e6", "enemy": "#ff7a59", "enemyLight": "#ffc2b0"} },
+    { "id": "modem56k", "name": "Modem 56k", "baseSprite": "modem", "baseHp": 1300, "income": 6.8, "xpToNext": 3500, "power": "handshake",
+      "palette": {"bg": "#08142a", "ground": "#14304f", "accent": "#2a5a8a", "player": "#5ad1ff", "playerLight": "#c9f0ff", "enemy": "#ff5a8a", "enemyLight": "#ffc0d4"} },
+    { "id": "adsl", "name": "ADSL", "baseSprite": "adsl", "baseHp": 2050, "income": 10.1, "xpToNext": 6000, "power": "synchro",
+      "palette": {"bg": "#10061e", "ground": "#2a1440", "accent": "#5a2a8a", "player": "#7dff5a", "playerLight": "#d4ffc8", "enemy": "#ff8c1a", "enemyLight": "#ffd2a0"} },
+    { "id": "fibre", "name": "Fibre optique", "baseSprite": "fibre", "baseHp": 3300, "income": 15.2, "xpToNext": 10000, "power": "faisceau",
+      "palette": {"bg": "#05010f", "ground": "#1a0a33", "accent": "#3d1a7a", "player": "#00f0ff", "playerLight": "#bffbff", "enemy": "#ff00c8", "enemyLight": "#ffb3ee"} },
+    { "id": "laser", "name": "Laser", "baseSprite": "laser", "baseHp": 5250, "income": 22.8, "xpToNext": 17000, "power": "frappe",
+      "palette": {"bg": "#0a0010", "ground": "#22002e", "accent": "#55006e", "player": "#39ff14", "playerLight": "#c6ffb8", "enemy": "#ff073a", "enemyLight": "#ffa8b8"} },
+    { "id": "satellite", "name": "Satellite", "baseSprite": "satellite", "baseHp": 8400, "income": 34.2, "xpToNext": 28000, "power": "pluie",
+      "palette": {"bg": "#000008", "ground": "#101028", "accent": "#2a2a5a", "player": "#9be7ff", "playerLight": "#e6f9ff", "enemy": "#ffd23f", "enemyLight": "#fff0b8"} },
+    { "id": "quantique", "name": "Quantique", "baseSprite": "quantum", "baseHp": 13400, "income": 51.3, "xpToNext": null, "power": "intrication",
+      "palette": {"bg": "#07000f", "ground": "#1e0a2e", "accent": "#4a1a6e", "player": "#b388ff", "playerLight": "#e9dcff", "enemy": "#ff6ec7", "enemyLight": "#ffd0ec"} }
   ]
 }

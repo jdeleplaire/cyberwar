@@ -125,8 +125,52 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 #btn-evolve.denied { animation: shake 0.25s; }
 @keyframes pulse { from { box-shadow: 0 0 0 0 #6cf; } to { box-shadow: 0 0 14px 2px #6cf; } }
 
+#btn-defense, #btn-power {
+  position: relative; min-width: 96px; background: #111; border: 2px solid var(--accent); overflow: hidden;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 13px; padding: 0 8px;
+}
+#btn-defense .key, #btn-power .key { position: absolute; top: 2px; right: 4px; font-size: 10px; opacity: 0.7; }
+#btn-defense.active { background: var(--accent); color: #000; }
+#btn-power { border-color: #ff6ec7; color: #ff6ec7; min-width: 118px; }
+#power-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: rgba(255, 110, 199, 0.22); }
+#power-name, #power-time { position: relative; }
+#power-name { font-size: 12px; line-height: 1.1; text-align: center; }
+#power-time { font-size: 10px; opacity: 0.8; }
+#btn-power.ready { background: #ff6ec7; color: #000; animation: pulse-pw 0.8s infinite alternate; }
+#btn-power.ready #power-fill { display: none; }
+#btn-power.idle { opacity: 0.7; }
+#btn-power.denied { animation: shake 0.25s; }
+@keyframes pulse-pw { from { box-shadow: 0 0 0 0 #ff6ec7; } to { box-shadow: 0 0 14px 2px #ff6ec7; } }
+
+#defense-panel {
+  position: absolute; left: 50%; top: 6px; transform: translateX(-50%);
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px;
+  width: min(900px, calc(100% - 12px)); z-index: 5;
+}
+#defense-panel.hidden { display: none; }
+.slot-card {
+  background: rgba(0, 0, 0, 0.88); border: 2px solid var(--accent); padding: 5px; font-size: 11px;
+  display: flex; flex-direction: column; gap: 4px; min-width: 0;
+}
+.slot-card.locked { border-style: dashed; opacity: 0.85; }
+.slot-title { font-size: 12px; display: flex; align-items: center; gap: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.slot-title canvas, .build-list canvas { width: 20px; image-rendering: pixelated; flex: none; }
+.slot-desc { opacity: 0.75; font-size: 10px; }
+.build-list { display: flex; flex-direction: column; gap: 3px; }
+.slot-actions { display: flex; flex-direction: column; gap: 3px; }
+.slot-card .act {
+  background: #031a0a; border: 2px solid var(--accent); padding: 5px 6px; min-height: 30px;
+  display: flex; align-items: center; gap: 6px; font-size: 11px; text-align: left;
+}
+.slot-card .act span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.slot-card .act b { color: #ffe066; }
+.slot-card .act.off { opacity: 0.4; }
+.slot-card .act.sell { border-color: #ffe066; color: #ffe066; }
+.slot-card .act:active { filter: brightness(1.6); }
+.slot-card .act.denied { animation: shake 0.25s; }
+
 #toast {
-  position: absolute; top: 10px; left: 50%; transform: translate(-50%, -20px); opacity: 0;
+  position: absolute; top: 10px; left: 50%; transform: translate(-50%, -20px); opacity: 0; z-index: 6;
   background: #000; border: 2px solid var(--accent); padding: 6px 14px; font-size: 16px;
   transition: opacity 0.25s, transform 0.25s; pointer-events: none; white-space: nowrap;
 }
@@ -183,7 +227,19 @@ h2 { font-size: 28px; letter-spacing: 2px; }
   .unit-btn .u-counter { display: none; }
   .unit-btn .u-name { font-size: 12px; }
   #bandwidth { min-width: 70px; font-size: 15px; }
-  #btn-evolve { min-width: 84px; font-size: 12px; }
+  #btn-evolve { min-width: 76px; font-size: 11px; }
+  #btn-defense { min-width: 72px; font-size: 11px; }
+  #btn-power { min-width: 88px; }
+  #power-name { font-size: 10px; }
+  #defense-panel { top: 4px; gap: 4px; }
+  .slot-card { padding: 3px; gap: 2px; }
+  .slot-title { font-size: 10px; }
+  .slot-desc { display: none; }
+  .build-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; }
+  .build-list .act { min-height: 30px; padding: 1px 2px; flex-direction: column; gap: 0; font-size: 10px; justify-content: center; }
+  .build-list canvas { width: 16px; }
+  .slot-card .act span { display: none; }
+  .slot-actions .act { min-height: 30px; padding: 2px 4px; font-size: 10px; }
   .q-slot { width: 24px; height: 24px; }
   .q-slot canvas { width: 16px; }
   #toast { font-size: 13px; }

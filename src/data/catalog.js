@@ -4,6 +4,8 @@
 import rules from './rules.json' with { type: 'json' };
 import erasData from './eras.json' with { type: 'json' };
 import unitsData from './units.json' with { type: 'json' };
+import turretsData from './turrets.json' with { type: 'json' };
+import powersData from './powers.json' with { type: 'json' };
 
 export const COUNTERS = unitsData.counters;
 export const COUNTER_BONUS = unitsData.counterBonus;
@@ -92,3 +94,70 @@ export function getEra(n) {
 }
 
 export { rules };
+
+// ---------- Défenses ----------
+
+export const TURRETS = turretsData;
+const TURRET_DEFS = new Map(turretsData.turrets.map((t) => [t.id, t]));
+
+export function getTurretDef(id) {
+  const t = TURRET_DEFS.get(id);
+  if (!t) throw new Error(`Défense inconnue : ${id}`);
+  return t;
+}
+
+export function listTurrets() {
+  return turretsData.turrets;
+}
+
+const eraMult = (factorKey, era) => mult(1, erasData.multipliers[factorKey], era - 1);
+
+// Prix d'achat d'une défense à l'ère courante du joueur.
+export function turretCost(id, era) {
+  return roundStat(getTurretDef(id).cost * eraMult('cost', era));
+}
+
+export function turretUpgradeCost(id, era) {
+  return Math.round(turretCost(id, era) * turretsData.upgrade.costRatio);
+}
+
+export function slotUnlockCost(slot, era) {
+  return roundStat(turretsData.slots.unlockCost[slot] * eraMult('cost', era));
+}
+
+// Statistiques effectives : elles suivent l'ère COURANTE du propriétaire
+// (une défense "se modernise" quand la base évolue) et son niveau (1 à 3).
+const statsCache = new Map();
+export function turretStats(id, era, level) {
+  const key = `${id}|${era}|${level}`;
+  let s = statsCache.get(key);
+  if (s) return s;
+  const t = getTurretDef(id);
+  const effect = 1 + turretsData.upgrade.effectPerLevel * (level - 1);
+  s = { ...t, era, level };
+  if (t.kind === 'gun') {
+    s.damage = Math.round(t.damage * eraMult('damage', era) * effect);
+    s.attackTicks = Math.round(rules.tickRate / t.rate);
+  } else if (t.kind === 'honeypot') {
+    s.slow = Math.min(t.slowMax, t.slow * (1 + (effect - 1) * 0.5));
+    s.decoyRatio = t.decoyHp * effect;
+    s.recoverTicks = t.recover * rules.tickRate;
+  } else if (t.kind === 'shield') {
+    s.reduction = t.reduction * effect;
+  }
+  statsCache.set(key, Object.freeze(s));
+  return s;
+}
+
+// ---------- Pouvoirs spéciaux ----------
+export const POWER_RULES = { cooldown: powersData.cooldown, initialCooldown: powersData.initialCooldown };
+
+export function getPowerForEra(era) {
+  const id = getEra(era).power;
+  return { id, ...powersData.powers[id] };
+}
+
+// PV du tank de l'ère : unité de mesure des dégâts des pouvoirs.
+export function tankHp(era) {
+  return getUnitsForEra(era).find((d) => d.archetype === 'tank').hp;
+}
