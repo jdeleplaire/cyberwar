@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Game } from '../src/core/game.js';
-import { Bot } from '../src/ai/bot.js';
+import { Bot, AI_LEVEL_IDS } from '../src/ai/bot.js';
 import { getUnitDef, getEra } from '../src/data/catalog.js';
 
 function runMatch(seed, maxTicks = 60 * 60 * 25) {
   const g = new Game({ seed });
-  const bots = [new Bot(0, seed ^ 0x1234), new Bot(1, seed ^ 0x9e3779b9)];
+  const bots = [new Bot(0, seed ^ 0x1234, 'normal'), new Bot(1, seed ^ 0x9e3779b9, 'normal')];
   const hashes = [];
   while (!g.over && g.tick < maxTicks) {
     g.step([...bots[0].think(g), ...bots[1].think(g)]);
@@ -50,7 +50,7 @@ test('une commande invalide est ignorée', () => {
 test('évolution : XP consommée, PV max augmentés, soin de 25 %', () => {
   const g = new Game({ seed: 1 });
   const p = g.players[0];
-  p.xp = 1200;
+  p.xp = 1050;
   p.base.hp = 250; // 50 %
   g.step([{ player: 0, type: 'evolve' }]);
   assert.equal(p.era, 2);
@@ -76,6 +76,40 @@ test('l\'IA détruit la base d\'un joueur inactif', () => {
   while (!g.over && g.tick < 60 * 60 * 10) { g.step(bot.think(g)); g.drainEvents(); }
   console.log(`  IA vs inactif : fin à ${mmss(g.tick)}`);
   assert.equal(g.winner, 1);
+});
+
+function duel(levelA, levelB, seed) {
+  const g = new Game({ seed, incomeBonus: [Bot.incomeBonus(levelA), Bot.incomeBonus(levelB)] });
+  const bots = [new Bot(0, seed * 31, levelA), new Bot(1, seed * 77, levelB)];
+  while (!g.over && g.tick < 60 * 60 * 30) { g.step([...bots[0].think(g), ...bots[1].think(g)]); g.drainEvents(); }
+  return g;
+}
+
+test('niveaux d\'IA : chaque niveau bat le niveau inférieur (majorité sur 5 parties)', () => {
+  for (const [hi, lo] of [['normal', 'facile'], ['difficile', 'normal'], ['difficile', 'facile']]) {
+    let wins = 0;
+    const times = [];
+    for (let seed = 1; seed <= 5; seed++) {
+      const g = duel(hi, lo, seed);
+      if (g.winner === 0) wins++;
+      times.push(mmss(g.tick));
+    }
+    console.log(`  ${hi} contre ${lo} : ${wins}/5 victoires (${times.join(' ')})`);
+    assert.ok(wins >= 3, `${hi} devrait battre ${lo}`);
+  }
+});
+
+test('mort subite : toute partie se termine avant 20 min', () => {
+  for (const lv of AI_LEVEL_IDS) {
+    const g = duel(lv, lv, 4);
+    assert.ok(g.over && g.tick < 60 * 60 * 20, `${lv} contre ${lv} : fin à ${mmss(g.tick)}`);
+  }
+});
+
+test('bonus de revenu du Difficile appliqué par la simulation', () => {
+  const g = new Game({ seed: 1, incomeBonus: [0, Bot.incomeBonus('difficile')] });
+  assert.equal(g.income(0), 3);
+  assert.ok(Math.abs(g.income(1) - 3.6) < 1e-9);
 });
 
 test('IA contre IA : rythme des ères (mesure)', () => {

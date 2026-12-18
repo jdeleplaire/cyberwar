@@ -15,7 +15,8 @@ import { Projectile } from '../entities/Projectile.js';
 const T = rules.traits;
 
 export class Game {
-  constructor({ seed = 1 } = {}) {
+  // incomeBonus : bonus de revenu passif par joueur (seul "avantage" autorisé : IA Difficile).
+  constructor({ seed = 1, incomeBonus = [0, 0] } = {}) {
     this.rules = rules;
     this.seed = seed >>> 0;
     this.rng = createRng(this.seed);
@@ -27,15 +28,16 @@ export class Game {
     this.over = false;
     this.winner = null; // 0, 1 ou null (égalité)
     this.events = [];   // effets visuels/sonores, vidés par le consommateur (drainEvents)
-    this.players = [0, 1].map((side) => this.#createPlayer(side));
+    this.players = [0, 1].map((side) => this.#createPlayer(side, incomeBonus[side] ?? 0));
   }
 
-  #createPlayer(side) {
+  #createPlayer(side, incomeBonus) {
     const era = getEra(1);
     const front = side === 0 ? rules.baseFront : rules.laneLength - rules.baseFront;
     return {
       side,
       era: 1,
+      incomeBonus,
       bandwidth: rules.startBandwidth,
       xp: 0,
       base: new Base(side, era.baseHp, front),
@@ -78,7 +80,20 @@ export class Game {
   }
 
   income(side) {
-    return getEra(this.players[side].era).income;
+    const p = this.players[side];
+    return getEra(p.era).income * (1 + p.incomeBonus);
+  }
+
+  // Surcharge réseau (mort subite) : passé startMinutes, les défenses s'usent et les deux
+  // bases perdent des PV de plus en plus vite (en % de leurs PV max). La base la plus
+  // entamée tombe la première : une partie ne peut pas durer indéfiniment.
+  overloadMinutes() {
+    return Math.max(0, this.tick / (60 * rules.tickRate) - rules.overload.startMinutes);
+  }
+
+  turretEfficiency() {
+    const o = rules.overload;
+    return Math.max(o.turretMin, 1 - this.overloadMinutes() * o.turretDecayPerMinute);
   }
 
   // Défenses
@@ -230,6 +245,11 @@ export class Game {
     }
 
     this.#removeDead();
+    const over = this.overloadMinutes();
+    if (over > 0) {
+      const frac = (rules.overload.baseDrainPerMinute2 * over) / (60 * rules.tickRate);
+      for (const p of this.players) p.base.hp = Math.max(0, p.base.hp - p.base.maxHp * frac);
+    }
     for (const p of this.players) if (p.base.flash > 0) p.base.flash--;
 
     this.tick++;
@@ -295,7 +315,7 @@ export class Game {
       slot: turret.slot, turretId: turret.id,
     };
     const x = this.players[turret.side].base.front;
-    this.projectiles.push(new Projectile(source, x, target, stats.damage, rules.projectileSpeed * 1.5));
+    this.projectiles.push(new Projectile(source, x, target, stats.damage * this.turretEfficiency(), rules.projectileSpeed * 1.5));
     this.events.push({ type: 'turretShot', side: turret.side, slot: turret.slot, turretId: turret.id });
   }
 
@@ -364,7 +384,8 @@ export class Game {
     for (const u of this.units) {
       if (u.hp > 0) { alive.push(u); continue; }
       const killer = this.players[1 - u.side];
-      const bounty = u.def.cost * rules.bountyRatio;
+      // Pendant la surcharge réseau, plus de prime : défendre ne rapporte plus.
+      const bounty = this.overloadMinutes() > 0 ? 0 : u.def.cost * rules.bountyRatio;
       killer.bandwidth += bounty;
       killer.stats.bandwidthEarned += bounty;
       killer.stats.kills++;
@@ -378,7 +399,13 @@ export class Game {
     const r = this.players[1].base.hp <= 0;
     if (!l && !r) return;
     this.over = true;
-    this.winner = l && r ? null : l ? 1 : 0;
+    if (l && r) {
+      // Chute simultanée (mort subite) : départage aux dégâts infligés.
+      const [d0, d1] = this.players.map((p) => p.stats.damageDealt);
+      this.winner = d0 === d1 ? null : d0 > d1 ? 0 : 1;
+    } else {
+      this.winner = l ? 1 : 0;
+    }
     this.events.push({ type: 'end', winner: this.winner });
   }
 

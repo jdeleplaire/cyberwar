@@ -3,7 +3,7 @@
 Jeu de stratégie sur une voie, inspiré d'*Age of War* : deux infrastructures réseau
 s'affrontent, de l'ARPANET jusqu'au réseau quantique.
 
-**État : étape 3** : économie, évolution, 8 ères pilotées par les données, défenses (5 tourelles, 4 emplacements) et pouvoirs spéciaux.
+**État : étape 4** : 8 ères, défenses, pouvoirs spéciaux et IA à 3 niveaux (Facile / Normal / Difficile).
 
 ## Lancer
 
@@ -24,7 +24,18 @@ npm run build    # site statique dans dist/
 | Pouvoir spécial | Q ou bouton | bouton Pouvoir |
 | Pause | Échap / P / bouton II | bouton II |
 
-Mode test : ajouter `?debug` à l'URL, puis la touche **X** donne de l'XP, de la bande passante et recharge le pouvoir (solo).
+Mode test : ajouter `?debug` à l'URL, puis la touche **X** donne de l'XP, de la bande passante et recharge le pouvoir, **T** avance l'horloge d'une minute (solo).
+
+## IA
+
+Les niveaux sont décrits dans `src/ai/levels.json` (réactivité, taux de contre-sélection, part du revenu
+épargnée pour les défenses et l'élite, nombre d'emplacements utilisés, usage du pouvoir, attaques groupées).
+L'IA ne voit que ce qu'un joueur voit et ne joue que par commandes. Seul avantage : +20 % de revenu en Difficile.
+
+## Mort subite (surcharge réseau)
+
+À partir de 12 min (`rules.json` → `overload`), les défenses s'usent, la prime de kill disparaît et les deux bases
+perdent des PV de plus en plus vite : une partie ne peut pas s'éterniser.
 
 ## Ajouter ou modifier une ère
 
@@ -39,10 +50,10 @@ Les défenses sont dans `src/data/turrets.json` (prix et dégâts suivent les mu
 
 ```
 src/
-  core/      game.js (simulation déterministe), powers.js, loop.js (pas fixe 60 Hz), rng.js (mulberry32)
+  core/      game.js (simulation déterministe), powers.js, loop.js (pas fixe 60 Hz), rng.js (mulberry32), storage.js
   entities/  Base, Unit, Turret, Projectile
   data/      rules.json, eras.json, units.json, turrets.json, powers.json, catalog.js
-  ai/        bot.js
+  ai/        bot.js, levels.json
   ui/        renderer.js (canvas pixel art), bases.js (une base par ère), sprites.js, hud.js, input.js
   net/       (étape 5)
   audio/     (étape 6)

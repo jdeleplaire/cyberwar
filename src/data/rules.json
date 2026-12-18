@@ -11,6 +11,7 @@
   "projectileSpeed": 400,
   "meleeRangeMax": 40,
   "evolveHealRatio": 0.25,
+  "overload": { "startMinutes": 12, "turretDecayPerMinute": 0.25, "turretMin": 0, "baseDrainPerMinute2": 0.04 },
   "traits": {
     "zone":        { "radius": 40, "ratio": 0.4 },
     "armor":       { "rangedReduction": 0.3 },
