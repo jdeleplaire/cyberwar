@@ -8,6 +8,7 @@ import unitsData from './units.json' with { type: 'json' };
 export const COUNTERS = unitsData.counters;
 export const COUNTER_BONUS = unitsData.counterBonus;
 export const ERA_COUNT = erasData.eras.length;
+export const ARCHETYPES = Object.keys(unitsData.archetypes);
 
 // Arrondi "lisible" identique au tableau d'équilibrage.
 function roundStat(v) {
@@ -42,13 +43,39 @@ function buildUnit(u) {
     rate: a.rate,
     ...(u.overrides ?? {}),
   };
+  return finalize(def);
+}
+
+function finalize(def) {
+  def.spacing ??= rules.unitSpacing;
   def.prodTicks = Math.round(def.prodTime * rules.tickRate);
   def.attackTicks = Math.round(rules.tickRate / def.rate);
   def.melee = def.range <= rules.meleeRangeMax;
   return Object.freeze(def);
 }
 
-const UNIT_DEFS = new Map(unitsData.units.map((u) => [u.id, buildUnit(u)]));
+// Trait "essaim" : l'unité achetée apparaît sous forme de N mini-unités
+// qui se partagent ses PV, ses dégâts et son coût (pour la prime de kill).
+function buildSwarmling(def) {
+  const { count, spacing } = rules.traits.swarm;
+  return finalize({
+    ...def,
+    id: `${def.id}__mini`,
+    trait: null,
+    mini: true,
+    cost: def.cost / count,
+    hp: Math.round(def.hp / count),
+    damage: Math.round(def.damage / count),
+    spacing,
+  });
+}
+
+const UNIT_DEFS = new Map();
+for (const u of unitsData.units) {
+  const def = buildUnit(u);
+  UNIT_DEFS.set(def.id, def);
+  if (def.trait === 'swarm') UNIT_DEFS.set(`${def.id}__mini`, buildSwarmling(def));
+}
 
 export function getUnitDef(id) {
   const d = UNIT_DEFS.get(id);
@@ -57,7 +84,7 @@ export function getUnitDef(id) {
 }
 
 export function getUnitsForEra(era) {
-  return [...UNIT_DEFS.values()].filter((d) => d.era === era);
+  return [...UNIT_DEFS.values()].filter((d) => d.era === era && !d.mini);
 }
 
 export function getEra(n) {

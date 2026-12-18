@@ -13,7 +13,7 @@
       <div class="base-info left">
         <span class="label">TOI</span>
         <div class="bar"><div id="hp-left" class="fill"></div></div>
-        <span id="hp-left-txt" class="num"></span>
+        <span class="num"><span id="hp-left-txt"></span> · <span id="era-left"></span></span>
       </div>
       <div class="era-info">
         <div id="era-name">Ère 1 · ARPANET</div>
@@ -23,18 +23,24 @@
       <div class="base-info right">
         <span class="label">IA</span>
         <div class="bar"><div id="hp-right" class="fill"></div></div>
-        <span id="hp-right-txt" class="num"></span>
+        <span class="num"><span id="era-right"></span> · <span id="hp-right-txt"></span></span>
       </div>
     </header>
 
     <main id="stage">
       <canvas id="game" width="640" height="230"></canvas>
+      <div id="queue" title="File de production"></div>
+      <div id="toast"></div>
     </main>
 
     <footer id="hud-bottom">
-      <div id="bandwidth" title="Bande passante">100 Mo</div>
+      <div id="bandwidth" title="Bande passante"><span id="bw-value">100 Mo</span><span id="bw-income"></span></div>
       <div id="unit-buttons"></div>
-      <div id="queue" title="File de production"></div>
+      <button id="btn-evolve" aria-label="Évoluer (E)">
+        <span id="evolve-fill"></span>
+        <span class="key">E</span>
+        <span id="evolve-label">Évoluer</span>
+      </button>
       <button id="btn-pause" aria-label="Pause">II</button>
     </footer>
 
@@ -46,9 +52,10 @@
         <div class="help">
           <p>Détruis l'infrastructure adverse en envoyant des attaques sur la ligne.</p>
           <p><b>Rapide</b> bat <b>Distance</b> · <b>Distance</b> bat <b>Tank</b> · <b>Tank</b> bat <b>Rapide</b></p>
-          <p class="keys">Touches 1-3 : attaques · Échap / P : pause</p>
+          <p>Inflige et encaisse des dégâts pour gagner des <b>données</b>, puis <b>évolue</b> : de l'ARPANET au quantique, 8 ères.</p>
+          <p class="keys">1-4 : attaques · E : évoluer · Échap / P : pause</p>
         </div>
-        <p class="version">Prototype — étape 1</p>
+        <p class="version">Prototype — étape 2</p>
       </div>
     </section>
 

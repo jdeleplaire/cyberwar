@@ -1,5 +1,6 @@
 import { getEra } from '../data/catalog.js';
 import { getSprite } from './sprites.js';
+import { BASE_DRAWERS, BASE_WIDTH } from './bases.js';
 
 export const VIEW_W = 640;
 export const VIEW_H = 230;
@@ -20,6 +21,7 @@ export class Renderer {
     this.particles = [];
     this.floaters = [];
     this.frame = 0;
+    this.screenFlash = 0;
     this.scanlines = this.#makeScanlines();
   }
 
@@ -35,32 +37,50 @@ export class Renderer {
     return c;
   }
 
-  sideColors(game, side) {
-    const pal = getEra(game.players[side].era).palette;
+  // Couleurs d'un camp pour une ère donnée (une unité garde la couleur de son ère).
+  colorsFor(side, era) {
+    const pal = getEra(era).palette;
     return side === 0 ? [pal.player, pal.playerLight] : [pal.enemy, pal.enemyLight];
   }
 
-  render(game, alpha) {
+  sideColors(game, side) {
+    return this.colorsFor(side, game.players[side].era);
+  }
+
+  render(game, alpha, events = game.drainEvents()) {
     this.frame++;
     const ctx = this.ctx;
     const pal = getEra(game.players[0].era).palette;
-    this.#consumeEvents(game);
+    this.#consumeEvents(game, events);
 
     this.#drawBackground(ctx, pal, game.tick);
     for (const p of game.players) this.#drawBase(ctx, game, p);
     for (const u of game.units) this.#drawUnit(ctx, game, u, alpha);
     for (const pr of game.projectiles) this.#drawProjectile(ctx, game, pr, alpha);
     this.#drawParticles(ctx);
+    if (this.screenFlash > 0) {
+      ctx.fillStyle = `rgba(255,255,255,${this.screenFlash * 0.8})`;
+      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+      this.screenFlash = Math.max(0, this.screenFlash - 0.04);
+    }
     ctx.drawImage(this.scanlines, 0, 0);
   }
 
-  #consumeEvents(game) {
-    for (const e of game.drainEvents()) {
+  #consumeEvents(game, events) {
+    for (const e of events) {
       const x = this.lanePx(e.x);
       if (e.type === 'hit') {
         const [c] = this.sideColors(game, 1 - e.side);
         const y = e.kind === 'base' ? GROUND_Y - 20 - fxRand() * 30 : GROUND_Y - 12;
         for (let i = 0; i < 3; i++) this.#spark(x, y, c, 14);
+      } else if (e.type === 'splash') {
+        const [c] = this.colorsFor(e.side, e.era);
+        for (let i = 0; i < 10; i++) this.#spark(x + (fxRand() - 0.5) * 40, GROUND_Y - 8, c, 20);
+      } else if (e.type === 'evolve') {
+        const [c, l] = this.colorsFor(e.side, e.era);
+        const bx = e.side === 0 ? 38 : VIEW_W - 38;
+        for (let i = 0; i < 60; i++) this.#spark(bx + (fxRand() - 0.5) * 40, GROUND_Y - fxRand() * 90, i % 2 ? c : l, 50);
+        if (e.side === 0) this.screenFlash = 1;
       } else if (e.type === 'death') {
         const [c, l] = this.sideColors(game, e.side);
         for (let i = 0; i < 14; i++) this.#spark(x, GROUND_Y - 12, i % 2 ? c : l, 30);
@@ -104,74 +124,54 @@ export class Renderer {
     }
   }
 
-  // Base de l'ère ARPANET : armoire IMP avec bandes magnétiques.
-  // (Une fonction de dessin par "baseSprite" d'ère sera ajoutée à l'étape 2.)
   #drawBase(ctx, game, p) {
-    const [c, l] = this.sideColors(game, p.side);
-    const pal = getEra(p.era).palette;
-    const w = 40;
-    const h = 72;
-    const x0 = p.side === 0 ? 18 : VIEW_W - 18 - w;
-    const y0 = GROUND_Y - h;
-    const flash = p.base.flash > 0;
-
-    ctx.fillStyle = '#000';
-    ctx.fillRect(x0 - 1, y0 - 1, w + 2, h + 1);
-    ctx.fillStyle = flash ? '#fff' : c;
-    ctx.fillRect(x0, y0, w, h);
-    ctx.fillStyle = pal.bg;
-    ctx.fillRect(x0 + 2, y0 + 2, w - 4, h - 4);
-
-    // Deux bobines de bande qui tournent
-    const t = game.tick;
-    for (let i = 0; i < 2; i++) {
-      const cx = x0 + 11 + i * 18;
-      const cy = y0 + 13;
-      this.#pixelCircle(ctx, cx, cy, 7, c);
-      this.#pixelCircle(ctx, cx, cy, 2, l);
-      const a = (t / 12) * (i ? -1 : 1);
-      ctx.fillStyle = l;
-      ctx.fillRect(Math.round(cx + Math.cos(a) * 5), Math.round(cy + Math.sin(a) * 5), 1, 1);
-      ctx.fillRect(Math.round(cx - Math.cos(a) * 5), Math.round(cy - Math.sin(a) * 5), 1, 1);
-    }
-    // Rangées de LED qui clignotent
-    for (let r = 0; r < 3; r++) {
-      for (let i = 0; i < 6; i++) {
-        const on = ((t >> 3) * 7 + i * 13 + r * 31 + p.side * 5) % 5 < 2;
-        ctx.fillStyle = on ? l : pal.accent;
-        ctx.fillRect(x0 + 6 + i * 5, y0 + 28 + r * 5, 2, 2);
-      }
-    }
-    // Grille d'aération + "IMP"
-    ctx.fillStyle = pal.accent;
-    for (let i = 0; i < 4; i++) ctx.fillRect(x0 + 6, y0 + 48 + i * 3, w - 12, 1);
-    ctx.fillStyle = c;
-    this.#tinyText(ctx, 'IMP', x0 + 13, y0 + 62);
+    const era = getEra(p.era);
+    const [c, l] = this.colorsFor(p.side, p.era);
+    const mirrored = p.side === 1;
+    const x0 = mirrored ? VIEW_W - 14 - BASE_WIDTH : 14;
+    const d = {
+      g: GROUND_Y, c, l, pal: era.palette, t: game.tick, side: p.side, flash: p.base.flash > 0,
+      // Le texte n'est pas mis en miroir : on recalcule sa position.
+      label: (text, lx, ly) => {
+        ctx.fillStyle = c;
+        const x = mirrored ? x0 + BASE_WIDTH - lx - text.length * 4 + 1 : x0 + lx;
+        this.#tinyText(ctx, text, x, ly);
+      },
+    };
+    ctx.save();
+    if (mirrored) { ctx.translate(x0 + BASE_WIDTH, 0); ctx.scale(-1, 1); } else ctx.translate(x0, 0);
+    const labels = [];
+    const realLabel = d.label;
+    d.label = (...args) => labels.push(args);
+    (BASE_DRAWERS[era.baseSprite] ?? BASE_DRAWERS.imp)(ctx, d);
+    ctx.restore();
+    for (const args of labels) realLabel(...args);
 
     // Base endommagée : fumée
     const ratio = p.base.hp / p.base.maxHp;
     if (ratio < 0.5 && this.frame % (ratio < 0.25 ? 3 : 7) === 0) {
-      this.particles.push({ x: x0 + 8 + fxRand() * (w - 16), y: y0, vx: (fxRand() - 0.5) * 0.3, vy: -0.4, color: '#555', life: 60 });
+      this.particles.push({ x: x0 + 8 + fxRand() * (BASE_WIDTH - 16), y: GROUND_Y - 60, vx: (fxRand() - 0.5) * 0.3, vy: -0.4, color: '#666', life: 60 });
     }
   }
 
   #drawUnit(ctx, game, u, alpha) {
-    const [c, l] = this.sideColors(game, u.side);
+    const [c, l] = this.colorsFor(u.side, u.def.era);
     const frame = u.state === 'walk' ? (u.animTick >> 3) & 1 : 0;
     const flash = u.flash > 0;
     const spr = getSprite(u.def.archetype, frame, flash ? '#ffffff' : c, flash ? '#ffffff' : l, u.side === 1);
     let x = u.prevX + (u.x - u.prevX) * alpha;
     if (u.state === 'attack' && u.def.melee && u.cooldown > u.def.attackTicks - 6) x += u.dir * 3; // coup
-    const w = spr.width * UNIT_SCALE;
-    const h = spr.height * UNIT_SCALE;
+    const scale = u.def.mini ? 1 : UNIT_SCALE;
+    const w = spr.width * scale;
+    const h = spr.height * scale;
     // Le sprite est ancré "derrière" la position : son bord avant dépasse de 4 px,
     // ainsi deux unités au contact se touchent sans se superposer.
-    const front = this.lanePx(x) + u.dir * 4;
+    const front = this.lanePx(x) + u.dir * (u.def.mini ? 2 : 4);
     const px = u.dir === 1 ? front - w : front;
     const py = GROUND_Y - h;
     ctx.drawImage(spr, px, py, w, h);
     if (u.hp < u.maxHp) {
-      const bw = 14;
+      const bw = u.def.mini ? 8 : 14;
       const bx = px + ((w - bw) >> 1);
       ctx.fillStyle = '#300';
       ctx.fillRect(bx, py - 4, bw, 2);
@@ -181,7 +181,7 @@ export class Renderer {
   }
 
   #drawProjectile(ctx, game, pr, alpha) {
-    const [c, l] = this.sideColors(game, pr.side);
+    const [c, l] = this.colorsFor(pr.side, pr.source.era);
     const x = pr.prevX + (pr.x - pr.prevX) * alpha;
     const span = Math.abs(pr.endX - pr.startX) || 1;
     const t = Math.min(1, Math.abs(x - pr.startX) / span);
@@ -213,20 +213,6 @@ export class Renderer {
     }
   }
 
-  #pixelCircle(ctx, cx, cy, r, color) {
-    ctx.fillStyle = color;
-    for (let y = -r; y <= r; y++) {
-      const half = Math.round(Math.sqrt(r * r - y * y));
-      ctx.fillRect(cx - half, cy + y, 1, 1);
-      ctx.fillRect(cx + half, cy + y, 1, 1);
-    }
-    for (let x = -r; x <= r; x++) {
-      const half = Math.round(Math.sqrt(r * r - x * x));
-      ctx.fillRect(cx + x, cy - half, 1, 1);
-      ctx.fillRect(cx + x, cy + half, 1, 1);
-    }
-  }
-
   // Mini police bitmap 3x5 (chiffres, quelques lettres, + et -).
   #tinyText(ctx, text, x, y) {
     for (const ch of text.toUpperCase()) {
@@ -245,4 +231,5 @@ const FONT = {
   0: [7, 5, 5, 5, 7], 1: [2, 6, 2, 2, 7], 2: [7, 1, 7, 4, 7], 3: [7, 1, 3, 1, 7], 4: [5, 5, 7, 1, 1],
   5: [7, 4, 7, 1, 7], 6: [7, 4, 7, 5, 7], 7: [7, 1, 2, 2, 2], 8: [7, 5, 7, 5, 7], 9: [7, 5, 7, 1, 7],
   '+': [0, 2, 7, 2, 0], '-': [0, 0, 7, 0, 0], I: [7, 2, 2, 2, 7], M: [5, 7, 7, 5, 5], P: [7, 5, 7, 4, 4],
+  N: [7, 5, 5, 5, 5], R: [6, 5, 6, 5, 5], O: [7, 5, 5, 5, 7],
 };

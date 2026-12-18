@@ -1,4 +1,5 @@
 import { Game } from './core/game.js';
+import { getEra } from './data/catalog.js';
 import { createLoop } from './core/loop.js';
 import { Bot } from './ai/bot.js';
 import { Renderer } from './ui/renderer.js';
@@ -31,7 +32,13 @@ function togglePause() {
   showScreen(paused ? 'pause' : null);
 }
 
-const hud = new Hud({ onTrain: requestTrain, onPause: togglePause });
+function requestEvolve(btn) {
+  if (!game || paused || game.over || demoBots) return;
+  if (!game.canEvolve(0)) { hud.shake(btn); return; }
+  pending.push({ player: 0, type: 'evolve' });
+}
+
+const hud = new Hud({ onTrain: requestTrain, onEvolve: requestEvolve, onPause: togglePause });
 
 function startGame() {
   demoBots = null;
@@ -62,6 +69,7 @@ function endGame() {
     ['Dégâts subis', Math.round(s.damageTaken)],
     ['Unités envoyées', s.unitsSent],
     ['Unités détruites', s.kills],
+    ['Ère atteinte', `${game.players[0].era} · ${getEra(game.players[0].era).name}`],
     ['Bande passante gagnée', `${Math.round(s.bandwidthEarned)} Mo`],
   ];
   $('end-stats').innerHTML = rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('');
@@ -79,12 +87,15 @@ function step() {
 
 function render(alpha) {
   if (!game) return;
-  renderer.render(game, paused ? 1 : alpha);
+  const events = game.drainEvents();
+  renderer.render(game, paused ? 1 : alpha, events);
+  if (!demoBots) hud.handleEvents(events);
   hud.update(game);
 }
 
 bindKeyboard({
   onUnit: (i) => { const id = hud.unitIdAt(i); if (id) requestTrain(id, hud.unitButtons[i]?.b); },
+  onEvolve: () => requestEvolve($('btn-evolve')),
   onPause: togglePause,
 });
 onPress($('btn-play'), startGame);
@@ -92,6 +103,17 @@ onPress($('btn-again'), startGame);
 onPress($('btn-resume'), togglePause);
 onPress($('btn-quit'), () => { startDemo(); showScreen('menu'); });
 onPress($('btn-menu'), () => { startDemo(); showScreen('menu'); });
+// Mode test : ?debug dans l'URL -> touche X = +XP et +bande passante (solo uniquement).
+if (new URLSearchParams(location.search).has('debug')) {
+  window.addEventListener('keydown', (e) => {
+    if ((e.key === 'x' || e.key === 'X') && game && !demoBots && !game.over) {
+      const p = game.players[0];
+      p.xp += game.xpToNext(0) ?? 0;
+      p.bandwidth += 500 * p.era;
+    }
+  });
+}
+
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && !demoBots && game && !paused && !game.over) togglePause();
 });

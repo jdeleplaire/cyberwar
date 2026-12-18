@@ -9,5 +9,12 @@
   "queueMax": 5,
   "unitSpacing": 36,
   "projectileSpeed": 400,
-  "meleeRangeMax": 40
+  "meleeRangeMax": 40,
+  "evolveHealRatio": 0.25,
+  "traits": {
+    "zone":        { "radius": 40, "ratio": 0.4 },
+    "armor":       { "rangedReduction": 0.3 },
+    "antiDefense": { "multiplier": 2 },
+    "swarm":       { "count": 5, "spacing": 14 }
+  }
 }

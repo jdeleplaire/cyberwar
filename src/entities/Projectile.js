@@ -1,12 +1,12 @@
 export class Projectile {
-  constructor(attacker, target, speed) {
-    this.side = attacker.side;
-    this.archetype = attacker.def.archetype;
-    this.damage = attacker.def.damage;
+  constructor(source, x, target, damage, speed) {
+    this.source = source; // { side, archetype, melee, trait, era }
+    this.side = source.side;
+    this.damage = damage;
     this.target = target;
-    this.x = attacker.x;
-    this.prevX = attacker.x;
-    this.startX = attacker.x;
+    this.x = x;
+    this.prevX = x;
+    this.startX = x;
     this.endX = target.x;
     this.speed = speed;
     this.dead = false;
@@ -20,7 +20,7 @@ export class Projectile {
     const v = this.speed / game.rules.tickRate;
     if (Math.abs(dx) <= v) {
       this.x = t.x;
-      game.dealDamage(this.side, this.archetype, t, this.damage);
+      game.dealDamage(this.source, t, this.damage);
       this.dead = true;
     } else {
       this.x += Math.sign(dx) * v;

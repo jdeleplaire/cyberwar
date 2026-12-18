@@ -17,7 +17,7 @@ export class Unit {
 
   update(game) {
     const { def, dir } = this;
-    const { unitSpacing, tickRate } = game.rules;
+    const { tickRate } = game.rules;
     this.prevX = this.x;
     if (this.flash > 0) this.flash--;
     if (this.cooldown > 0) this.cooldown--;
@@ -54,7 +54,7 @@ export class Unit {
     for (const f of game.units) {
       if (f === this || f.side !== this.side || f.hp <= 0) continue;
       const d = (f.x - this.x) * dir;
-      if (d > 0 || (d === 0 && f.id < this.id)) limit = Math.min(limit, d - unitSpacing);
+      if (d > 0 || (d === 0 && f.id < this.id)) limit = Math.min(limit, d - (def.spacing + f.def.spacing) / 2);
     }
     const stepLen = Math.max(0, Math.min(def.speed / tickRate, limit));
     if (stepLen > 0) {

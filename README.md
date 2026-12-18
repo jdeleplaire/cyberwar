@@ -3,7 +3,7 @@
 Jeu de stratégie sur une voie, inspiré d'*Age of War* : deux infrastructures réseau
 s'affrontent, de l'ARPANET jusqu'au réseau quantique.
 
-**État : étape 1 (prototype)** : voie, 2 bases, ère ARPANET, 3 unités, combat, victoire/défaite contre une IA minimale.
+**État : étape 2** : économie, évolution, 8 ères pilotées par les données (base, palette, 4 unités et traits par ère), IA qui évolue.
 
 ## Lancer
 
@@ -18,8 +18,17 @@ npm run build    # site statique dans dist/
 
 | Action | PC | Mobile |
 |---|---|---|
-| Envoyer une attaque | touches 1-3 ou clic | toucher le bouton |
+| Envoyer une attaque | touches 1-4 ou clic | toucher le bouton |
+| Évoluer | E ou bouton | bouton Évoluer |
 | Pause | Échap / P / bouton II | bouton II |
+
+Mode test : ajouter `?debug` à l'URL, puis la touche **X** donne de l'XP et de la bande passante (solo).
+
+## Ajouter ou modifier une ère
+
+1. `src/data/eras.json` : nom, PV de base, revenu, XP requise, palette, `baseSprite`.
+2. `src/data/units.json` : 4 unités `{ id, name, era, archetype, trait? }` (traits : `zone`, `armor`, `antiDefense`, `swarm`).
+3. `src/ui/bases.js` : une fonction de dessin pour le `baseSprite` (sinon l'IMP sert de repli).
 
 ## Architecture
 
@@ -29,7 +38,7 @@ src/
   entities/  Base, Unit, Projectile
   data/      rules.json, eras.json, units.json, catalog.js (calcule les stats par ère)
   ai/        bot.js
-  ui/        renderer.js (canvas pixel art), sprites.js, hud.js, input.js
+  ui/        renderer.js (canvas pixel art), bases.js (une base par ère), sprites.js, hud.js, input.js
   net/       (étape 5)
   audio/     (étape 6)
 ```

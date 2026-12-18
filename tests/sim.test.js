@@ -2,9 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Game } from '../src/core/game.js';
 import { Bot } from '../src/ai/bot.js';
-import { getUnitDef } from '../src/data/catalog.js';
+import { getUnitDef, getEra } from '../src/data/catalog.js';
 
-function runMatch(seed, maxTicks = 60 * 60 * 20) {
+function runMatch(seed, maxTicks = 60 * 60 * 25) {
   const g = new Game({ seed });
   const bots = [new Bot(0, seed ^ 0x1234), new Bot(1, seed ^ 0x9e3779b9)];
   const hashes = [];
@@ -16,13 +16,17 @@ function runMatch(seed, maxTicks = 60 * 60 * 20) {
   return { g, hashes };
 }
 
-test('les stats de l\'ère 1 correspondent au tableau', () => {
+const mmss = (t) => `${Math.floor(t / 3600)}:${String(Math.floor(t / 60) % 60).padStart(2, '0')}`;
+
+test('les stats correspondent au tableau d\'équilibrage', () => {
   const p = getUnitDef('paquet_perdu');
   assert.deepEqual([p.cost, p.hp, p.damage, p.range, p.speed], [15, 40, 8, 20, 70]);
   const t = getUnitDef('boucle_routage');
   assert.deepEqual([t.cost, t.hp, t.damage], [35, 170, 14]);
   const e8 = getUnitDef('singularite');
   assert.deepEqual([e8.cost, e8.hp, e8.damage], [1700, 8600, 860]);
+  const mini = getUnitDef('ddos__mini');
+  assert.equal(mini.hp, 52);
 });
 
 test('simulation déterministe (même seed + mêmes commandes = même état)', () => {
@@ -32,26 +36,52 @@ test('simulation déterministe (même seed + mêmes commandes = même état)', (
   assert.equal(a.g.hash(), b.g.hash());
 });
 
-test('une commande invalide est ignorée (budget / file pleine)', () => {
+test('une commande invalide est ignorée', () => {
   const g = new Game({ seed: 1 });
   for (let i = 0; i < 10; i++) g.step([{ player: 0, type: 'train', unitId: 'boucle_routage' }]);
   assert.ok(g.players[0].queue.length <= 5);
   assert.ok(g.players[0].bandwidth >= 0);
   g.step([{ player: 0, type: 'train', unitId: 'singularite' }]); // pas dispo à l'ère 1
+  g.step([{ player: 0, type: 'evolve' }]);                       // pas assez d'XP
   assert.ok(!g.players[0].queue.includes('singularite'));
+  assert.equal(g.players[0].era, 1);
+});
+
+test('évolution : XP consommée, PV max augmentés, soin de 25 %', () => {
+  const g = new Game({ seed: 1 });
+  const p = g.players[0];
+  p.xp = 1200;
+  p.base.hp = 250; // 50 %
+  g.step([{ player: 0, type: 'evolve' }]);
+  assert.equal(p.era, 2);
+  assert.equal(p.xp, 200);
+  assert.equal(p.base.maxHp, getEra(2).baseHp);
+  assert.equal(p.base.hp, 0.5 * 800 + 0.25 * 800);
+  assert.ok(g.availableUnits(0).every((d) => d.era === 2));
+});
+
+test('essaim : un DDoS acheté = 5 mini-unités', () => {
+  const g = new Game({ seed: 1 });
+  const p = g.players[0];
+  p.era = 5;
+  p.bandwidth = 1000;
+  g.step([{ player: 0, type: 'train', unitId: 'ddos' }]);
+  for (let i = 0; i < 400; i++) g.step();
+  assert.equal(g.units.filter((u) => u.side === 0 && u.def.id === 'ddos__mini').length, 5);
 });
 
 test('l\'IA détruit la base d\'un joueur inactif', () => {
   const g = new Game({ seed: 3 });
   const bot = new Bot(1, 99);
   while (!g.over && g.tick < 60 * 60 * 10) { g.step(bot.think(g)); g.drainEvents(); }
-  console.log(`  IA vs inactif : fin à ${(g.tick / 60).toFixed(0)} s`);
+  console.log(`  IA vs inactif : fin à ${mmss(g.tick)}`);
   assert.equal(g.winner, 1);
 });
 
-test('IA contre IA (mesure, pas d\'assertion de fin)', () => {
-  for (const seed of [7, 8, 9]) {
+test('IA contre IA : rythme des ères (mesure)', () => {
+  for (const seed of [7, 8, 9, 10, 11]) {
     const { g } = runMatch(seed);
-    console.log(`  seed ${seed} : ${g.over ? `vainqueur ${g.winner}` : 'pas de vainqueur'} à ${(g.tick / 60).toFixed(0)} s`);
+    const evo = g.players.map((p) => p.stats.evolveTicks.map(mmss).join(' '));
+    console.log(`  seed ${seed} : ${g.over ? `vainqueur ${g.winner}` : 'pas de vainqueur'} à ${mmss(g.tick)} | ères J0 ${g.players[0].era} [${evo[0]}] | J1 ${g.players[1].era} [${evo[1]}]`);
   }
 });
