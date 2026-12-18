@@ -3,7 +3,7 @@
   "laneLength": 1000,
   "baseFront": 30,
   "startBandwidth": 100,
-  "bountyRatio": 0.6,
+  "bountyRatio": 0.4,
   "xpPerDamageDealt": 1,
   "xpPerDamageTaken": 0.5,
   "queueMax": 5,

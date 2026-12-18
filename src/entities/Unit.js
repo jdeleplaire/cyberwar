@@ -13,6 +13,8 @@ export class Unit {
     this.state = 'walk'; // walk | idle | attack
     this.animTick = 0;
     this.flash = 0;
+    this.stun = 0; // gel (Coupure de ligne)
+    this.slow = 0; // ralentissement du Honeypot, recalculé à chaque tick
   }
 
   update(game) {
@@ -20,7 +22,11 @@ export class Unit {
     const { tickRate } = game.rules;
     this.prevX = this.x;
     if (this.flash > 0) this.flash--;
-    if (this.cooldown > 0) this.cooldown--;
+    if (this.stun > 0) { this.stun--; this.state = 'idle'; return; }
+    const owner = game.players[this.side];
+    const haste = owner.haste > 0 ? 1 + owner.hasteBonus : 1;
+    const slowMult = 1 - this.slow;
+    if (this.cooldown > 0) this.cooldown -= haste * slowMult;
 
     // Ennemi le plus proche devant (ou au contact).
     let target = null;
@@ -56,7 +62,7 @@ export class Unit {
       const d = (f.x - this.x) * dir;
       if (d > 0 || (d === 0 && f.id < this.id)) limit = Math.min(limit, d - (def.spacing + f.def.spacing) / 2);
     }
-    const stepLen = Math.max(0, Math.min(def.speed / tickRate, limit));
+    const stepLen = Math.max(0, Math.min((def.speed * haste * slowMult) / tickRate, limit));
     if (stepLen > 0) {
       this.x += dir * stepLen;
       this.state = 'walk';

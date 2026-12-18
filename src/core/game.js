@@ -1,9 +1,15 @@
 // Simulation pure et déterministe : aucune dépendance au DOM, au temps réel ou à Math.random.
 // Toute action d'un joueur passe par une commande -> prêt pour le lockstep (étape 5).
-import { rules, getEra, getUnitDef, getUnitsForEra, COUNTERS, COUNTER_BONUS, ERA_COUNT } from '../data/catalog.js';
+import {
+  rules, getEra, getUnitDef, getUnitsForEra, COUNTERS, COUNTER_BONUS, ERA_COUNT,
+  TURRETS, getTurretDef, turretCost, turretUpgradeCost, slotUnlockCost, turretStats,
+  POWER_RULES, getPowerForEra,
+} from '../data/catalog.js';
 import { createRng } from './rng.js';
+import { POWER_EFFECTS, runScheduled } from './powers.js';
 import { Base } from '../entities/Base.js';
 import { Unit } from '../entities/Unit.js';
+import { Turret } from '../entities/Turret.js';
 import { Projectile } from '../entities/Projectile.js';
 
 const T = rules.traits;
@@ -16,6 +22,7 @@ export class Game {
     this.tick = 0;
     this.units = [];
     this.projectiles = [];
+    this.scheduled = []; // effets différés (frappes orbitales)
     this.nextId = 1;
     this.over = false;
     this.winner = null; // 0, 1 ou null (égalité)
@@ -35,7 +42,15 @@ export class Game {
       queue: [],
       prodTicks: 0,
       backlog: [], // mini-unités d'un essaim en attente de sortie
-      stats: { damageDealt: 0, damageTaken: 0, unitsSent: 0, kills: 0, bandwidthEarned: 0, evolveTicks: [] },
+      slots: Array.from({ length: TURRETS.slots.max }, () => null), // Turret | null
+      slotsUnlocked: TURRETS.slots.initial,
+      powerCooldown: POWER_RULES.initialCooldown * rules.tickRate,
+      haste: 0,
+      hasteBonus: 0,
+      stats: {
+        damageDealt: 0, damageTaken: 0, unitsSent: 0, kills: 0, bandwidthEarned: 0,
+        evolveTicks: [], powersUsed: 0, turretsBuilt: 0,
+      },
     };
   }
 
@@ -66,16 +81,109 @@ export class Game {
     return getEra(this.players[side].era).income;
   }
 
+  // Défenses
+  buildCost(side, turretId) { return turretCost(turretId, this.players[side].era); }
+  upgradeCost(side, slot) {
+    const t = this.players[side].slots[slot];
+    return t ? turretUpgradeCost(t.id, this.players[side].era) : Infinity;
+  }
+  sellValue(side, slot) {
+    const t = this.players[side].slots[slot];
+    return t ? Math.floor(t.invested * TURRETS.sellRatio) : 0;
+  }
+  unlockCost(side) {
+    const p = this.players[side];
+    return p.slotsUnlocked < TURRETS.slots.max ? slotUnlockCost(p.slotsUnlocked, p.era) : Infinity;
+  }
+  canBuild(side, slot, turretId) {
+    const p = this.players[side];
+    return !this.over && slot >= 0 && slot < p.slotsUnlocked && !p.slots[slot]
+      && p.bandwidth >= this.buildCost(side, turretId);
+  }
+  canUpgrade(side, slot) {
+    const p = this.players[side];
+    const t = p.slots[slot];
+    return !this.over && !!t && t.level < TURRETS.upgrade.maxLevel && p.bandwidth >= this.upgradeCost(side, slot);
+  }
+  canSell(side, slot) {
+    return !this.over && !!this.players[side].slots[slot];
+  }
+  canUnlock(side) {
+    const p = this.players[side];
+    return !this.over && p.slotsUnlocked < TURRETS.slots.max && p.bandwidth >= this.unlockCost(side);
+  }
+
+  // Pouvoir spécial
+  power(side) { return getPowerForEra(this.players[side].era); }
+  powerReady(side) { return this.players[side].powerCooldown <= 0; }
+  canUsePower(side) {
+    if (this.over || !this.powerReady(side)) return false;
+    const pw = this.power(side);
+    return POWER_EFFECTS[pw.effect].canUse(this, side);
+  }
+
   // ---------- Commandes ----------
 
   applyCommand(cmd) {
-    const p = this.players[cmd.player];
+    const side = cmd.player;
+    const p = this.players[side];
     if (!p) return;
-    if (cmd.type === 'train' && this.canTrain(cmd.player, cmd.unitId)) {
-      p.bandwidth -= getUnitDef(cmd.unitId).cost;
-      p.queue.push(cmd.unitId);
-    } else if (cmd.type === 'evolve' && this.canEvolve(cmd.player)) {
-      this.#evolve(p);
+    switch (cmd.type) {
+      case 'train':
+        if (this.canTrain(side, cmd.unitId)) {
+          p.bandwidth -= getUnitDef(cmd.unitId).cost;
+          p.queue.push(cmd.unitId);
+        }
+        break;
+      case 'evolve':
+        if (this.canEvolve(side)) this.#evolve(p);
+        break;
+      case 'build':
+        if (getTurretDef(cmd.turretId) && this.canBuild(side, cmd.slot, cmd.turretId)) {
+          const cost = this.buildCost(side, cmd.turretId);
+          const t = new Turret(cmd.turretId, cmd.slot, side);
+          t.invested = cost;
+          p.bandwidth -= cost;
+          p.slots[cmd.slot] = t;
+          p.stats.turretsBuilt++;
+          this.events.push({ type: 'build', side, slot: cmd.slot, turretId: cmd.turretId });
+        }
+        break;
+      case 'upgrade':
+        if (this.canUpgrade(side, cmd.slot)) {
+          const cost = this.upgradeCost(side, cmd.slot);
+          const t = p.slots[cmd.slot];
+          p.bandwidth -= cost;
+          t.invested += cost;
+          t.level++;
+          if (t.id === 'honeypot' && t.downTicks === 0) t.decoyHp = t.maxDecoy(this);
+          this.events.push({ type: 'upgrade', side, slot: cmd.slot });
+        }
+        break;
+      case 'sell':
+        if (this.canSell(side, cmd.slot)) {
+          p.bandwidth += this.sellValue(side, cmd.slot);
+          p.slots[cmd.slot] = null;
+          this.events.push({ type: 'sell', side, slot: cmd.slot });
+        }
+        break;
+      case 'unlock':
+        if (this.canUnlock(side)) {
+          p.bandwidth -= this.unlockCost(side);
+          p.slotsUnlocked++;
+        }
+        break;
+      case 'power':
+        if (this.canUsePower(side)) {
+          const pw = this.power(side);
+          POWER_EFFECTS[pw.effect].cast(this, side, pw);
+          p.powerCooldown = POWER_RULES.cooldown * rules.tickRate;
+          p.stats.powersUsed++;
+          this.events.push({ type: 'power', side, power: pw.id, name: pw.name, effect: pw.effect, era: p.era });
+        }
+        break;
+      default:
+        break;
     }
   }
 
@@ -102,12 +210,25 @@ export class Game {
       const income = this.income(p.side) / rules.tickRate;
       p.bandwidth += income;
       p.stats.bandwidthEarned += income;
+      if (p.powerCooldown > 0) p.powerCooldown--;
+      if (p.haste > 0) p.haste--;
       this.#updateProduction(p);
     }
+
+    // Les défenses posent le ralentissement avant que les unités bougent.
+    for (const u of this.units) u.slow = 0;
+    for (const p of this.players) for (const t of p.slots) if (t) t.update(this);
 
     for (const u of this.units) if (u.hp > 0) u.update(this);
     for (const pr of this.projectiles) pr.update(this);
     this.projectiles = this.projectiles.filter((pr) => !pr.dead);
+
+    if (this.scheduled.length) {
+      const due = this.scheduled.filter((j) => j.tick <= this.tick);
+      this.scheduled = this.scheduled.filter((j) => j.tick > this.tick);
+      for (const j of due) runScheduled(this, j);
+    }
+
     this.#removeDead();
     for (const p of this.players) if (p.base.flash > 0) p.base.flash--;
 
@@ -148,6 +269,15 @@ export class Game {
 
   // ---------- Combat ----------
 
+  // Ce qui caractérise l'auteur d'un coup (survit à sa mort pour les projectiles en vol).
+  static sourceOf(unit) {
+    const d = unit.def;
+    return {
+      side: unit.side, archetype: d.archetype, ranged: !d.melee, trait: d.trait, era: d.era,
+      splash: d.trait === 'zone' ? T.zone : null,
+    };
+  }
+
   attack(attacker, target) {
     const source = Game.sourceOf(attacker);
     if (attacker.def.melee) {
@@ -158,40 +288,75 @@ export class Game {
     }
   }
 
-  // Ce qui caractérise l'auteur d'un coup (survit à sa mort pour les projectiles en vol).
-  static sourceOf(unit) {
-    const d = unit.def;
-    return { side: unit.side, archetype: d.archetype, melee: d.melee, trait: d.trait, era: d.era };
+  turretFire(turret, stats, target) {
+    const source = {
+      side: turret.side, archetype: 'turret', ranged: true, trait: null, era: stats.era,
+      bonusVs: stats.bonusVs ?? null, bonus: stats.bonus ?? 1, splash: stats.splash ?? null,
+      slot: turret.slot, turretId: turret.id,
+    };
+    const x = this.players[turret.side].base.front;
+    this.projectiles.push(new Projectile(source, x, target, stats.damage, rules.projectileSpeed * 1.5));
+    this.events.push({ type: 'turretShot', side: turret.side, slot: turret.slot, turretId: turret.id });
   }
 
   dealDamage(source, target, amount, splash = true) {
     if (target.hp <= 0) return;
     let dmg = amount;
+    let absorbed = 0;
     if (target.kind === 'unit') {
       if (COUNTERS[source.archetype] === target.def.archetype) dmg *= COUNTER_BONUS;
-      if (target.def.trait === 'armor' && !source.melee) dmg *= 1 - T.armor.rangedReduction;
-    } else if (source.trait === 'antiDefense') {
-      dmg *= T.antiDefense.multiplier;
+      if (source.bonusVs && source.bonusVs === target.def.archetype) dmg *= source.bonus;
+      if (target.def.trait === 'armor' && source.ranged) dmg *= 1 - T.armor.rangedReduction;
+    } else {
+      if (source.trait === 'antiDefense') dmg *= T.antiDefense.multiplier;
+      const r = this.#baseMitigation(target.side, dmg);
+      dmg = r.dmg;
+      absorbed = r.absorbed;
     }
     const applied = Math.min(dmg, target.hp);
     target.hp -= applied;
     target.flash = 4;
+    const counted = applied + absorbed;
     const atk = this.players[source.side];
     const def = this.players[target.side];
-    atk.xp += applied * rules.xpPerDamageDealt;
-    atk.stats.damageDealt += applied;
-    def.xp += applied * rules.xpPerDamageTaken;
-    def.stats.damageTaken += applied;
-    this.events.push({ type: 'hit', side: target.side, x: target.x, kind: target.kind, amount: applied });
+    atk.xp += counted * rules.xpPerDamageDealt;
+    atk.stats.damageDealt += counted;
+    def.xp += counted * rules.xpPerDamageTaken;
+    def.stats.damageTaken += counted;
+    this.events.push({ type: 'hit', side: target.side, x: target.x, kind: target.kind, amount: applied, absorbed });
 
-    if (splash && source.trait === 'zone') {
+    if (splash && source.splash) {
       const center = target.x;
       for (const u of this.units) {
         if (u === target || u.side === source.side || u.hp <= 0) continue;
-        if (Math.abs(u.x - center) <= T.zone.radius) this.dealDamage(source, u, amount * T.zone.ratio, false);
+        if (Math.abs(u.x - center) <= source.splash.radius) this.dealDamage(source, u, amount * source.splash.ratio, false);
       }
       this.events.push({ type: 'splash', side: source.side, x: center, era: source.era });
     }
+  }
+
+  // Proxy (meilleur bouclier, non cumulable) puis Honeypot (leurre qui encaisse).
+  #baseMitigation(side, dmg) {
+    const p = this.players[side];
+    let reduction = 0;
+    for (const t of p.slots) {
+      if (t && t.id === 'proxy') reduction = Math.max(reduction, turretStats(t.id, p.era, t.level).reduction);
+    }
+    dmg *= 1 - reduction;
+    let absorbed = 0;
+    for (const t of p.slots) {
+      if (!t || t.id !== 'honeypot' || t.downTicks > 0 || dmg <= 0) continue;
+      if (t.decoyHp === null) t.decoyHp = t.maxDecoy(this);
+      const a = Math.min(t.decoyHp, dmg);
+      t.decoyHp -= a;
+      dmg -= a;
+      absorbed += a;
+      if (t.decoyHp <= 0) {
+        t.downTicks = turretStats(t.id, p.era, t.level).recoverTicks;
+        this.events.push({ type: 'decoyDown', side, slot: t.slot });
+      }
+    }
+    return { dmg, absorbed };
   }
 
   #removeDead() {
@@ -231,11 +396,15 @@ export class Game {
       h = Math.imul(h ^ v, 0x01000193) >>> 0;
     };
     mix(this.tick);
+    mix(this.rng.state);
     for (const p of this.players) {
-      mix(p.era); mix(p.bandwidth); mix(p.xp); mix(p.base.hp); mix(p.queue.length); mix(p.prodTicks); mix(p.backlog.length);
+      mix(p.era); mix(p.bandwidth); mix(p.xp); mix(p.base.hp); mix(p.queue.length); mix(p.prodTicks);
+      mix(p.backlog.length); mix(p.powerCooldown); mix(p.haste); mix(p.slotsUnlocked);
+      for (const t of p.slots) { if (t) { mix(t.slot); mix(t.level); mix(t.cooldown); mix(t.decoyHp ?? -1); mix(t.downTicks); } }
     }
-    for (const u of this.units) { mix(u.id); mix(u.x); mix(u.hp); mix(u.cooldown); }
+    for (const u of this.units) { mix(u.id); mix(u.side); mix(u.x); mix(u.hp); mix(u.cooldown); mix(u.stun); }
     for (const pr of this.projectiles) { mix(pr.x); mix(pr.damage); }
+    mix(this.scheduled.length);
     return h >>> 0;
   }
 }

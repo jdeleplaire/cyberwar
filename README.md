@@ -3,7 +3,7 @@
 Jeu de stratégie sur une voie, inspiré d'*Age of War* : deux infrastructures réseau
 s'affrontent, de l'ARPANET jusqu'au réseau quantique.
 
-**État : étape 2** : économie, évolution, 8 ères pilotées par les données (base, palette, 4 unités et traits par ère), IA qui évolue.
+**État : étape 3** : économie, évolution, 8 ères pilotées par les données, défenses (5 tourelles, 4 emplacements) et pouvoirs spéciaux.
 
 ## Lancer
 
@@ -20,23 +20,28 @@ npm run build    # site statique dans dist/
 |---|---|---|
 | Envoyer une attaque | touches 1-4 ou clic | toucher le bouton |
 | Évoluer | E ou bouton | bouton Évoluer |
+| Défenses (acheter, améliorer, vendre) | D ou bouton | bouton Défenses |
+| Pouvoir spécial | Q ou bouton | bouton Pouvoir |
 | Pause | Échap / P / bouton II | bouton II |
 
-Mode test : ajouter `?debug` à l'URL, puis la touche **X** donne de l'XP et de la bande passante (solo).
+Mode test : ajouter `?debug` à l'URL, puis la touche **X** donne de l'XP, de la bande passante et recharge le pouvoir (solo).
 
 ## Ajouter ou modifier une ère
 
 1. `src/data/eras.json` : nom, PV de base, revenu, XP requise, palette, `baseSprite`.
 2. `src/data/units.json` : 4 unités `{ id, name, era, archetype, trait? }` (traits : `zone`, `armor`, `antiDefense`, `swarm`).
 3. `src/ui/bases.js` : une fonction de dessin pour le `baseSprite` (sinon l'IMP sert de repli).
+4. `src/data/powers.json` : le pouvoir de l'ère (`effect` parmi `freeze`, `damageAll`, `pushBack`, `haste`, `strike`, `barrage`, `convert`).
+
+Les défenses sont dans `src/data/turrets.json` (prix et dégâts suivent les multiplicateurs d'ère).
 
 ## Architecture
 
 ```
 src/
-  core/      game.js (simulation déterministe), loop.js (pas fixe 60 Hz), rng.js (mulberry32)
-  entities/  Base, Unit, Projectile
-  data/      rules.json, eras.json, units.json, catalog.js (calcule les stats par ère)
+  core/      game.js (simulation déterministe), powers.js, loop.js (pas fixe 60 Hz), rng.js (mulberry32)
+  entities/  Base, Unit, Turret, Projectile
+  data/      rules.json, eras.json, units.json, turrets.json, powers.json, catalog.js
   ai/        bot.js
   ui/        renderer.js (canvas pixel art), bases.js (une base par ère), sprites.js, hud.js, input.js
   net/       (étape 5)

@@ -38,7 +38,29 @@ function requestEvolve(btn) {
   pending.push({ player: 0, type: 'evolve' });
 }
 
-const hud = new Hud({ onTrain: requestTrain, onEvolve: requestEvolve, onPause: togglePause });
+function requestPower(btn) {
+  if (!game || paused || game.over || demoBots) return;
+  if (!game.canUsePower(0)) { hud.shake(btn); return; }
+  pending.push({ player: 0, type: 'power' });
+}
+
+// Commandes de défense : vérifiées localement pour un retour immédiat, revalidées par la simulation.
+const DEFENSE_CHECKS = {
+  build: (c) => game.canBuild(0, c.slot, c.turretId),
+  upgrade: (c) => game.canUpgrade(0, c.slot),
+  sell: (c) => game.canSell(0, c.slot),
+  unlock: () => game.canUnlock(0),
+};
+function requestDefense(cmd, btn) {
+  if (!game || paused || game.over || demoBots) return;
+  if (!DEFENSE_CHECKS[cmd.type](cmd)) { hud.shake(btn); return; }
+  pending.push({ player: 0, ...cmd });
+}
+
+const hud = new Hud({
+  onTrain: requestTrain, onEvolve: requestEvolve, onPause: togglePause,
+  onPower: requestPower, onDefense: requestDefense,
+});
 
 function startGame() {
   demoBots = null;
@@ -69,6 +91,8 @@ function endGame() {
     ['Dégâts subis', Math.round(s.damageTaken)],
     ['Unités envoyées', s.unitsSent],
     ['Unités détruites', s.kills],
+    ['Défenses installées', s.turretsBuilt],
+    ['Pouvoirs utilisés', s.powersUsed],
     ['Ère atteinte', `${game.players[0].era} · ${getEra(game.players[0].era).name}`],
     ['Bande passante gagnée', `${Math.round(s.bandwidthEarned)} Mo`],
   ];
@@ -96,6 +120,8 @@ function render(alpha) {
 bindKeyboard({
   onUnit: (i) => { const id = hud.unitIdAt(i); if (id) requestTrain(id, hud.unitButtons[i]?.b); },
   onEvolve: () => requestEvolve($('btn-evolve')),
+  onPower: () => requestPower($('btn-power')),
+  onDefense: () => { if (game && !demoBots && !game.over) hud.toggleDefense(); },
   onPause: togglePause,
 });
 onPress($('btn-play'), startGame);
@@ -103,13 +129,14 @@ onPress($('btn-again'), startGame);
 onPress($('btn-resume'), togglePause);
 onPress($('btn-quit'), () => { startDemo(); showScreen('menu'); });
 onPress($('btn-menu'), () => { startDemo(); showScreen('menu'); });
-// Mode test : ?debug dans l'URL -> touche X = +XP et +bande passante (solo uniquement).
+// Mode test : ?debug dans l'URL -> touche X = +XP, +bande passante, pouvoir rechargé (solo uniquement).
 if (new URLSearchParams(location.search).has('debug')) {
   window.addEventListener('keydown', (e) => {
     if ((e.key === 'x' || e.key === 'X') && game && !demoBots && !game.over) {
       const p = game.players[0];
       p.xp += game.xpToNext(0) ?? 0;
       p.bandwidth += 500 * p.era;
+      p.powerCooldown = 0;
     }
   });
 }

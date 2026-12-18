@@ -1,0 +1,17 @@
+{
+  "slots": { "initial": 2, "max": 4, "unlockCost": [0, 0, 200, 600] },
+  "upgrade": { "maxLevel": 3, "costRatio": 0.75, "effectPerLevel": 0.5 },
+  "sellRatio": 0.5,
+  "turrets": [
+    { "id": "pare_feu",  "name": "Pare-feu",  "cost": 60,  "kind": "gun",      "damage": 10, "rate": 1.0, "range": 250,
+      "desc": "Tir régulier" },
+    { "id": "antivirus", "name": "Antivirus", "cost": 90,  "kind": "gun",      "damage": 25, "rate": 0.5, "range": 220,
+      "bonusVs": "tank", "bonus": 1.5, "desc": "×1,5 contre les tanks" },
+    { "id": "ids_ips",   "name": "IDS/IPS",   "cost": 120, "kind": "gun",      "damage": 8,  "rate": 0.8, "range": 200,
+      "splash": { "radius": 50, "ratio": 1 }, "desc": "Dégâts de zone" },
+    { "id": "honeypot",  "name": "Honeypot",  "cost": 70,  "kind": "honeypot", "range": 180,
+      "slow": 0.4, "slowMax": 0.6, "decoyHp": 0.25, "recover": 20, "desc": "Ralentit et attire les coups" },
+    { "id": "proxy",     "name": "Proxy",     "cost": 100, "kind": "shield",
+      "reduction": 0.3, "desc": "Bouclier : −30 % de dégâts à la base" }
+  ]
+}

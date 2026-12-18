@@ -1,4 +1,4 @@
-import { getEra, getUnitDef, COUNTERS, ERA_COUNT } from '../data/catalog.js';
+import { getEra, getUnitDef, COUNTERS, ERA_COUNT, TURRETS, listTurrets, turretStats, POWER_RULES } from '../data/catalog.js';
 import { getSprite } from './sprites.js';
 import { onPress } from './input.js';
 
@@ -12,8 +12,10 @@ const TRAIT_LABEL = {
 };
 
 export class Hud {
-  constructor({ onTrain, onEvolve, onPause }) {
+  constructor({ onTrain, onEvolve, onPause, onPower, onDefense }) {
     this.onTrain = onTrain;
+    this.onDefense = onDefense; // (cmd, btn) => void
+    this.defenseOpen = false;
     this.el = {
       hpL: $('hp-left'), hpLTxt: $('hp-left-txt'), hpR: $('hp-right'), hpRTxt: $('hp-right-txt'),
       eraL: $('era-left'), eraR: $('era-right'),
@@ -21,7 +23,11 @@ export class Hud {
       bw: $('bw-value'), income: $('bw-income'), buttons: $('unit-buttons'), queue: $('queue'),
       evolve: $('btn-evolve'), evolveFill: $('evolve-fill'), evolveLabel: $('evolve-label'),
       toast: $('toast'),
+      power: $('btn-power'), powerFill: $('power-fill'), powerName: $('power-name'), powerTime: $('power-time'),
+      defBtn: $('btn-defense'), defPanel: $('defense-panel'),
     };
+    onPress(this.el.power, () => onPower(this.el.power));
+    onPress(this.el.defBtn, () => this.toggleDefense());
     onPress($('btn-pause'), onPause);
     onPress(this.el.evolve, () => onEvolve(this.el.evolve));
     this.unitButtons = [];
@@ -102,11 +108,91 @@ export class Hud {
 
   handleEvents(events) {
     for (const e of events) {
-      if (e.type !== 'evolve') continue;
-      const name = getEra(e.era).name;
-      if (e.side === 0) this.toast(`Ère ${e.era} : ${name} !`);
-      else this.toast(`L'adversaire passe à l'ère ${e.era} : ${name}`, true);
+      if (e.type === 'evolve') {
+        const name = getEra(e.era).name;
+        if (e.side === 0) this.toast(`Ère ${e.era} : ${name} !`);
+        else this.toast(`L'adversaire passe à l'ère ${e.era} : ${name}`, true);
+      } else if (e.type === 'power') {
+        this.toast(e.side === 0 ? `${e.name} !` : `Adversaire : ${e.name} !`, e.side !== 0);
+      }
     }
+  }
+
+  toggleDefense(force) {
+    this.defenseOpen = force ?? !this.defenseOpen;
+    this.el.defPanel.classList.toggle('hidden', !this.defenseOpen);
+    this.el.defBtn.classList.toggle('active', this.defenseOpen);
+    this.cache.defSig = null;
+  }
+
+  // Panneau des défenses : reconstruit seulement quand son contenu change.
+  #updateDefense(game) {
+    const me = game.players[0];
+    const turrets = listTurrets();
+    const sigParts = [me.era, me.slotsUnlocked, game.canUnlock(0)];
+    for (let i = 0; i < TURRETS.slots.max; i++) {
+      const t = me.slots[i];
+      if (t) sigParts.push(t.id, t.level, game.canUpgrade(0, i), t.downTicks > 0);
+      else sigParts.push(turrets.map((d) => game.canBuild(0, i, d.id)).join(''));
+    }
+    const sig = sigParts.join('|');
+    if (this.cache.defSig === sig) return;
+    this.cache.defSig = sig;
+
+    const panel = this.el.defPanel;
+    panel.innerHTML = '';
+    for (let i = 0; i < TURRETS.slots.max; i++) {
+      const card = document.createElement('div');
+      card.className = 'slot-card';
+      const t = me.slots[i];
+      if (i >= me.slotsUnlocked) {
+        card.classList.add('locked');
+        if (i === me.slotsUnlocked) {
+          card.innerHTML = `<div class="slot-title">Emplacement ${i + 1}</div>`;
+          card.appendChild(this.#actionBtn(`Débloquer · ${game.unlockCost(0)} Mo`, game.canUnlock(0), { type: 'unlock' }));
+        } else {
+          card.innerHTML = `<div class="slot-title">Emplacement ${i + 1}</div><div class="slot-desc">verrouillé</div>`;
+        }
+      } else if (!t) {
+        card.innerHTML = `<div class="slot-title">Emplacement ${i + 1} · libre</div>`;
+        const list = document.createElement('div');
+        list.className = 'build-list';
+        for (const d of turrets) {
+          const b = this.#actionBtn('', game.canBuild(0, i, d.id), { type: 'build', slot: i, turretId: d.id });
+          b.innerHTML = `<canvas width="10" height="7"></canvas><span>${d.name}</span><b>${game.buildCost(0, d.id)}</b>`;
+          b.title = d.desc;
+          this.#drawIcon(b.querySelector('canvas'), `t_${d.id}`, me.era);
+          list.appendChild(b);
+        }
+        card.appendChild(list);
+      } else {
+        const st = turretStats(t.id, me.era, t.level);
+        const maxed = t.level >= TURRETS.upgrade.maxLevel;
+        card.innerHTML = `
+          <div class="slot-title"><canvas width="10" height="7"></canvas> ${st.name} · niv. ${t.level}/${TURRETS.upgrade.maxLevel}</div>
+          <div class="slot-desc">${t.downTicks > 0 ? 'Leurre compromis, recharge…' : st.desc}</div>`;
+        this.#drawIcon(card.querySelector('canvas'), `t_${t.id}`, me.era);
+        const row = document.createElement('div');
+        row.className = 'slot-actions';
+        row.appendChild(this.#actionBtn(maxed ? 'Niveau max' : `Améliorer · ${game.upgradeCost(0, i)}`, !maxed && game.canUpgrade(0, i), { type: 'upgrade', slot: i }));
+        row.appendChild(this.#actionBtn(`Vendre · +${game.sellValue(0, i)}`, true, { type: 'sell', slot: i }, 'sell'));
+        card.appendChild(row);
+      }
+      panel.appendChild(card);
+    }
+  }
+
+  #actionBtn(label, enabled, cmd, extra = '') {
+    const b = document.createElement('button');
+    b.className = `act ${extra} ${enabled ? '' : 'off'}`;
+    b.textContent = label;
+    onPress(b, () => this.onDefense(cmd, b));
+    return b;
+  }
+
+  #drawIcon(canvas, sprite, era) {
+    const pal = getEra(era).palette;
+    canvas.getContext('2d').drawImage(getSprite(sprite, 0, pal.player, pal.playerLight, false), 0, 0);
   }
 
   reset() {
@@ -114,6 +200,7 @@ export class Hud {
     this.cache = {};
     for (const s of this.queueSlots) s.unitId = undefined;
     this.el.toast.className = '';
+    this.toggleDefense(false);
   }
 
   update(game) {
@@ -140,6 +227,18 @@ export class Hud {
     this.#set('evoF', this.el.evolveFill, 'width', `${xpRatio * 100}%`);
     this.#set('evoC', this.el.evolve, 'class', need ? (ready ? 'ready' : '') : 'final');
     this.#set('evoL', this.el.evolveLabel, 'text', need ? (ready ? 'ÉVOLUER !' : `Évoluer ${Math.floor(xpRatio * 100)} %`) : 'Ère finale');
+
+    // Pouvoir spécial
+    const pw = game.power(0);
+    const cdMax = POWER_RULES.cooldown * game.rules.tickRate;
+    const cdRatio = me.powerCooldown > 0 ? 1 - me.powerCooldown / cdMax : 1;
+    const usable = game.canUsePower(0);
+    this.#set('pwN', this.el.powerName, 'text', pw.name);
+    this.#set('pwT', this.el.powerTime, 'text', me.powerCooldown > 0 ? `${Math.ceil(me.powerCooldown / 60)} s` : usable ? 'prêt' : 'aucune cible');
+    this.#set('pwF', this.el.powerFill, 'width', `${Math.max(0, Math.min(1, cdRatio)) * 100}%`);
+    this.#set('pwC', this.el.power, 'class', usable ? 'ready' : me.powerCooldown > 0 ? '' : 'idle');
+    this.el.power.title = pw.desc;
+    if (this.defenseOpen) this.#updateDefense(game);
 
     this.#set('bw', this.el.bw, 'text', `${Math.floor(me.bandwidth)} Mo`);
     this.#set('inc', this.el.income, 'text', `+${game.income(0)} Mo/s`);

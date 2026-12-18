@@ -1,4 +1,5 @@
-// IA de base (étapes 1-2) : contre-sélection + élite quand elle est riche + évolution dès que possible.
+// IA de base (étapes 1-3) : contre-sélection, élite quand elle est riche, évolution dès que possible,
+// défenses et pouvoir spécial utilisés quand ils valent le coup.
 // Elle ne lit que l'état visible et passe par les mêmes commandes que le joueur.
 // Les 3 niveaux de difficulté arrivent à l'étape 4.
 import { createRng } from '../core/rng.js';
@@ -22,6 +23,10 @@ export class Bot {
     this.nextThink = game.tick + 20 + this.rng.int(20);
 
     const me = game.players[this.side];
+    const power = this.#power(game);
+    if (power) cmds.push(power);
+    const defense = this.#defense(game);
+    if (defense) { cmds.push(defense); return cmds; }
     if (me.queue.length >= 2) return cmds;
 
     const options = game.availableUnits(this.side);
@@ -53,5 +58,49 @@ export class Bot {
       if (me.bandwidth >= cheapest.cost) cmds.push({ player: this.side, type: 'train', unitId: cheapest.id });
     }
     return cmds;
+  }
+
+  // Pouvoir : lancé quand il touche assez de monde (ou une cible de valeur).
+  #power(game) {
+    if (!game.canUsePower(this.side)) return null;
+    const pw = game.power(this.side);
+    const me = game.players[this.side];
+    const enemies = game.units.filter((u) => u.side !== this.side);
+    const allies = game.units.filter((u) => u.side === this.side);
+    const near = enemies.filter((u) => Math.abs(u.x - me.base.front) < 400).length;
+    let use;
+    switch (pw.effect) {
+      case 'haste': use = allies.length >= 4; break;
+      case 'strike':
+      case 'convert': use = enemies.some((u) => u.def.archetype === 'elite' || u.def.archetype === 'tank'); break;
+      default: use = enemies.length >= 4 || near >= 3;
+    }
+    return use ? { player: this.side, type: 'power' } : null;
+  }
+
+  // Défenses : remplit les emplacements quand il y a de la marge, puis améliore.
+  #defense(game) {
+    const side = this.side;
+    const me = game.players[side];
+    const elite = game.availableUnits(side).find((d) => d.archetype === 'elite');
+    const margin = elite ? elite.cost * 0.6 : 50;
+    const free = me.slots.findIndex((t, i) => i < me.slotsUnlocked && !t);
+    if (free >= 0) {
+      const enemyTanks = game.units.filter((u) => u.side !== side && u.def.archetype === 'tank').length;
+      const hpRatio = me.base.hp / me.base.maxHp;
+      const owned = new Set(me.slots.filter(Boolean).map((t) => t.id));
+      let pick = 'pare_feu';
+      if (owned.has('pare_feu')) pick = enemyTanks >= 2 ? 'antivirus' : 'ids_ips';
+      if (hpRatio < 0.6 && !owned.has('proxy')) pick = 'proxy';
+      else if (hpRatio < 0.8 && !owned.has('honeypot') && owned.size >= 2) pick = 'honeypot';
+      if (me.bandwidth >= game.buildCost(side, pick) + margin) return { player: side, type: 'build', slot: free, turretId: pick };
+      return null;
+    }
+    if (game.canUnlock(side) && me.bandwidth >= game.unlockCost(side) + margin * 2) return { player: side, type: 'unlock' };
+    const up = me.slots.findIndex((t, i) => t && game.canUpgrade(side, i));
+    if (up >= 0 && me.bandwidth >= game.upgradeCost(side, up) + margin * 2 && this.rng.next() < 0.3) {
+      return { player: side, type: 'upgrade', slot: up };
+    }
+    return null;
   }
 }

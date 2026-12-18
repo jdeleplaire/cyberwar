@@ -31,11 +31,19 @@
       <canvas id="game" width="640" height="230"></canvas>
       <div id="queue" title="File de production"></div>
       <div id="toast"></div>
+      <div id="defense-panel" class="hidden"></div>
     </main>
 
     <footer id="hud-bottom">
       <div id="bandwidth" title="Bande passante"><span id="bw-value">100 Mo</span><span id="bw-income"></span></div>
       <div id="unit-buttons"></div>
+      <button id="btn-defense" aria-label="Défenses (D)"><span class="key">D</span>Défenses</button>
+      <button id="btn-power" aria-label="Pouvoir spécial (Q)">
+        <span id="power-fill"></span>
+        <span class="key">Q</span>
+        <span id="power-name">Pouvoir</span>
+        <span id="power-time"></span>
+      </button>
       <button id="btn-evolve" aria-label="Évoluer (E)">
         <span id="evolve-fill"></span>
         <span class="key">E</span>
@@ -53,9 +61,10 @@
           <p>Détruis l'infrastructure adverse en envoyant des attaques sur la ligne.</p>
           <p><b>Rapide</b> bat <b>Distance</b> · <b>Distance</b> bat <b>Tank</b> · <b>Tank</b> bat <b>Rapide</b></p>
           <p>Inflige et encaisse des dégâts pour gagner des <b>données</b>, puis <b>évolue</b> : de l'ARPANET au quantique, 8 ères.</p>
-          <p class="keys">1-4 : attaques · E : évoluer · Échap / P : pause</p>
+          <p>Installe des <b>défenses</b> sur ta base et déclenche le <b>pouvoir spécial</b> de ton ère.</p>
+          <p class="keys">1-4 : attaques · D : défenses · Q : pouvoir · E : évoluer · Échap / P : pause</p>
         </div>
-        <p class="version">Prototype — étape 2</p>
+        <p class="version">Prototype — étape 3</p>
       </div>
     </section>
 
