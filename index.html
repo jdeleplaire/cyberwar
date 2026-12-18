@@ -5,6 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#020a04" />
   <title>Age of Network</title>
+  <meta name="description" content="Age of Network : stratégie sur une voie, de l'ARPANET au réseau quantique. Solo contre l'IA ou 1 contre 1 en ligne." />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="stylesheet" href="./src/style.css" />
 </head>
 <body>
@@ -34,6 +39,11 @@
       <div id="overload" class="hidden"></div>
       <div id="defense-panel" class="hidden"></div>
       <div id="net-badge" class="hidden"></div>
+      <div id="tuto" class="hidden">
+        <div class="tuto-head"><span id="tuto-count"></span><button id="tuto-skip">Passer</button></div>
+        <p id="tuto-text"></p>
+        <button id="tuto-next" class="hidden">Suivant</button>
+      </div>
       <div id="net-trouble" class="hidden"><b>Adversaire injoignable</b><span id="net-trouble-txt"></span></div>
     </main>
 
@@ -52,7 +62,10 @@
         <span class="key">E</span>
         <span id="evolve-label">Évoluer</span>
       </button>
-      <button id="btn-pause" aria-label="Pause">II</button>
+      <div class="sys-btns">
+        <button id="btn-mute" aria-label="Couper le son (M)" title="Son (M)"></button>
+        <button id="btn-pause" aria-label="Pause">II</button>
+      </div>
     </footer>
 
     <section id="screen-menu" class="overlay">
@@ -60,20 +73,28 @@
         <h1>AGE OF NETWORK</h1>
         <p class="sub">De l'ARPANET au réseau quantique</p>
         <button id="btn-play" class="big">Jouer</button>
+        <div class="menu-row">
+          <button id="btn-tuto">Tutoriel</button>
+          <button id="btn-options">Options</button>
+        </div>
+        <p id="menu-record" class="record"></p>
         <div class="help">
           <p>Détruis l'infrastructure adverse en envoyant des attaques sur la ligne.</p>
           <p><b>Rapide</b> bat <b>Distance</b> · <b>Distance</b> bat <b>Tank</b> · <b>Tank</b> bat <b>Rapide</b></p>
           <p>Inflige et encaisse des dégâts pour gagner des <b>données</b>, puis <b>évolue</b> : de l'ARPANET au quantique, 8 ères.</p>
           <p>Installe des <b>défenses</b> sur ta base et déclenche le <b>pouvoir spécial</b> de ton ère.</p>
-          <p class="keys">1-4 : attaques · D : défenses · Q : pouvoir · E : évoluer · Échap / P : pause</p>
+          <p class="keys">1-4 : attaques · D : défenses · Q : pouvoir · E : évoluer · M : son · Échap / P : pause</p>
         </div>
-        <p class="version">Prototype — étape 5</p>
+        <p class="version">Version 1.0</p>
       </div>
     </section>
 
     <section id="screen-mode" class="overlay hidden">
       <div class="panel">
         <h2>CHOIX DU MODE</h2>
+        <button id="btn-mode-tuto" class="mode-btn">
+          <b>Tutoriel</b><span>Une partie guidée de 2 minutes pour apprendre les bases</span>
+        </button>
         <p class="sub">Solo contre l'IA</p>
         <div id="difficulty-list" class="mode-list"></div>
         <p class="sub">Contre un ami</p>
@@ -106,11 +127,25 @@
       </div>
     </section>
 
+    <section id="screen-options" class="overlay hidden">
+      <div class="panel options">
+        <h2>OPTIONS</h2>
+        <label class="opt"><span>Effets sonores</span><input type="checkbox" id="opt-sfx" /></label>
+        <label class="opt"><span>Musique</span><input type="checkbox" id="opt-music" /></label>
+        <label class="opt"><span>Volume</span><input type="range" id="opt-volume" min="0" max="100" step="5" /></label>
+        <label class="opt"><span>Secousses d'écran</span><input type="checkbox" id="opt-shake" /></label>
+        <button id="opt-fullscreen">Plein écran</button>
+        <button id="opt-reset" class="danger">Effacer les statistiques</button>
+        <button id="btn-options-back" class="big">Retour</button>
+      </div>
+    </section>
+
     <section id="screen-pause" class="overlay hidden">
       <div class="panel">
         <h2 id="pause-title">PAUSE</h2>
         <p id="pause-note" class="sub hidden">La partie continue pendant ce menu.</p>
         <button id="btn-resume" class="big">Reprendre</button>
+        <button id="btn-pause-options">Options</button>
         <button id="btn-quit">Abandonner</button>
       </div>
     </section>

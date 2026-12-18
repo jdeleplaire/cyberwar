@@ -1,0 +1,11 @@
+{
+  "name": "Age of Network",
+  "short_name": "AoN",
+  "description": "Stratégie sur une voie : de l'ARPANET au réseau quantique.",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#000000",
+  "theme_color": "#020a04",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

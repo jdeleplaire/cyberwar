@@ -9,10 +9,13 @@ import { bindKeyboard, onPress } from './ui/input.js';
 import { OnlineMatch, FORFEIT_SECONDS } from './net/online.js';
 import { normalizeCode, isValidCode } from './net/code.js';
 import { errorText } from './net/peer.js';
+import { sfx } from './audio/sfx.js';
+import { Tutorial } from './ui/tutorial.js';
 
 const $ = (id) => document.getElementById(id);
 const screens = {
   menu: $('screen-menu'), mode: $('screen-mode'), lobby: $('screen-lobby'), pause: $('screen-pause'), end: $('screen-end'),
+  options: $('screen-options'),
 };
 
 const renderer = new Renderer($('game'));
@@ -27,6 +30,9 @@ let paused = true;
 let menuOpen = false; // menu ouvert en ligne (la partie continue)
 let save = loadSave();
 let difficulty = AI_LEVELS[save.difficulty] ? save.difficulty : 'normal';
+let tutorialGame = false; // la partie en cours est le tutoriel (pas comptée dans les stats)
+const DEFAULT_OPTIONS = { sfx: true, music: true, volume: 0.7, muted: false, shake: true };
+let options = { ...DEFAULT_OPTIONS, ...(save.options ?? {}) };
 
 function showScreen(name) {
   for (const [k, el] of Object.entries(screens)) el.classList.toggle('hidden', k !== name);
@@ -41,8 +47,9 @@ function canAct() {
 
 function queue(cmd, ok, btn) {
   if (!canAct()) return;
-  if (!ok) { hud.shake(btn); return; }
+  if (!ok) { hud.shake(btn); sfx.play('deny'); return; }
   pending.push({ ...cmd, player: me });
+  tutorial.noteCommand(cmd);
 }
 
 const requestTrain = (unitId, btn) => queue({ type: 'train', unitId }, canAct() && game.canTrain(me, unitId), btn);
@@ -82,6 +89,16 @@ const hud = new Hud({
   onPower: requestPower, onDefense: requestDefense,
 });
 
+const tutorial = new Tutorial({
+  onFinish: (completed) => {
+    save = updateSave({ tutorialDone: true });
+    if (completed) hud.toast('Tutoriel terminé : à toi de jouer !');
+  },
+});
+
+// Position stéréo d'un point de la voie, d'après sa place à l'écran (vue éventuellement inversée).
+const panOf = (x) => ((renderer.lanePx(x) / 640) * 2 - 1) * 0.7;
+
 function setLocalSide(side) {
   me = side;
   hud.me = side;
@@ -89,6 +106,9 @@ function setLocalSide(side) {
 }
 
 function beginMatch() {
+  if (tutorial.active) tutorial.finish(false);
+  tutorialGame = false;
+  sfx.startMusic(1);
   pending = [];
   menuOpen = false;
   hud.reset();
@@ -129,6 +149,8 @@ const END_TEXT = {
 // result : { winner, reason } pour une fin réseau (abandon, déconnexion…), sinon issue normale.
 function endGame(result = null) {
   if (mode === 'demo' || !game) return;
+  if (tutorial.active) tutorial.finish(false);
+  sfx.stopMusic();
   paused = true;
   menuOpen = false;
   $('net-trouble').classList.add('hidden');
@@ -148,7 +170,10 @@ function endGame(result = null) {
 
   const s = game.players[me].stats;
   const stats = save.stats ?? { played: 0, won: 0, byLevel: {} };
-  if (mode === 'solo') {
+  if (!result || result.winner !== null) setTimeout(() => sfx.play(won ? 'victory' : 'defeat'), result ? 0 : 600);
+  if (tutorialGame) {
+    // le tutoriel n'entre pas dans les statistiques
+  } else if (mode === 'solo') {
     stats.played++;
     if (won) stats.won++;
     const lv = (stats.byLevel[difficulty] ??= { played: 0, won: 0 });
@@ -175,6 +200,99 @@ function endGame(result = null) {
   $('end-stats').innerHTML = rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('');
   $('btn-again').textContent = mode === 'online' ? 'Nouvelle partie en ligne' : 'Rejouer';
   setTimeout(() => showScreen('end'), result ? 300 : 900); // laisse voir l'explosion finale
+}
+
+// ---------- Tutoriel ----------
+
+function startTutorial() {
+  const previous = difficulty; // le tutoriel ne change pas la difficulté mémorisée
+  startGame('facile');
+  difficulty = previous;
+  save = updateSave({ difficulty });
+  tutorialGame = true;
+  $('foe-label').textContent = 'IA · Tutoriel';
+  tutorial.start(game, me);
+}
+
+// ---------- Son & options ----------
+
+function applyOptions() {
+  sfx.setSettings(options);
+  renderer.shakeEnabled = options.shake;
+  const mute = $('btn-mute');
+  mute.textContent = options.muted ? 'MUET' : 'SON';
+  mute.classList.toggle('muted', options.muted);
+}
+
+function setOptions(patch) {
+  options = { ...options, ...patch };
+  save = updateSave({ options });
+  applyOptions();
+}
+
+let optionsReturn = 'menu';
+function openOptions(from) {
+  optionsReturn = from;
+  $('opt-sfx').checked = options.sfx;
+  $('opt-music').checked = options.music;
+  $('opt-volume').value = Math.round(options.volume * 100);
+  $('opt-shake').checked = options.shake;
+  $('opt-reset').textContent = 'Effacer les statistiques';
+  $('opt-reset').dataset.armed = '';
+  showScreen('options');
+}
+
+$('opt-sfx').addEventListener('change', (e) => setOptions({ sfx: e.target.checked, muted: false }));
+$('opt-music').addEventListener('change', (e) => setOptions({ music: e.target.checked, muted: false }));
+$('opt-volume').addEventListener('input', (e) => setOptions({ volume: Number(e.target.value) / 100, muted: false }));
+$('opt-volume').addEventListener('change', () => sfx.play('build'));
+$('opt-shake').addEventListener('change', (e) => setOptions({ shake: e.target.checked }));
+// Les options se manipulent aussi au clavier sans déclencher les raccourcis du jeu.
+for (const id of ['opt-sfx', 'opt-music', 'opt-volume', 'opt-shake']) $(id).addEventListener('keydown', (e) => e.stopPropagation());
+onPress($('btn-options-back'), () => showScreen(optionsReturn));
+onPress($('opt-reset'), () => {
+  const b = $('opt-reset');
+  if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = 'Confirmer l\'effacement ?'; return; }
+  save = updateSave({ stats: { played: 0, won: 0, byLevel: {} } });
+  b.dataset.armed = '';
+  b.textContent = 'Statistiques effacées';
+  updateMenuRecord();
+});
+const canFullscreen = !!document.documentElement.requestFullscreen;
+$('opt-fullscreen').classList.toggle('hidden', !canFullscreen);
+onPress($('opt-fullscreen'), async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else {
+      await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+      await screen.orientation?.lock?.('landscape').catch(() => {});
+    }
+  } catch { /* refusé par le navigateur */ }
+});
+document.addEventListener('fullscreenchange', () => {
+  $('opt-fullscreen').textContent = document.fullscreenElement ? 'Quitter le plein écran' : 'Plein écran';
+});
+
+onPress($('btn-mute'), () => setOptions({ muted: !options.muted }));
+window.addEventListener('keydown', (e) => {
+  if ((e.key === 'm' || e.key === 'M') && !e.repeat && !e.ctrlKey && !e.metaKey) setOptions({ muted: !options.muted });
+});
+// L'audio ne peut démarrer qu'après un geste de l'utilisateur (règle des navigateurs).
+const unlockAudio = () => sfx.unlock();
+window.addEventListener('pointerdown', unlockAudio, true);
+window.addEventListener('keydown', unlockAudio, true);
+// Petit clic sur les boutons des menus (pas sur ceux du jeu, qui ont leurs propres sons).
+document.addEventListener('pointerdown', (e) => {
+  if (e.target.closest?.('.overlay button, #tuto button')) sfx.play('click');
+}, true);
+
+function updateMenuRecord() {
+  const st = save.stats;
+  const on = st?.online;
+  const parts = [];
+  if (st?.played) parts.push(`Solo : ${st.won} victoire(s) sur ${st.played}`);
+  if (on?.played) parts.push(`En ligne : ${on.won} sur ${on.played}`);
+  $('menu-record').textContent = parts.join(' · ');
 }
 
 // ---------- JcJ en ligne ----------
@@ -228,6 +346,8 @@ function newMatch() {
     onTrouble: (sec) => {
       const box = $('net-trouble');
       box.classList.toggle('hidden', sec === null);
+      if (sec !== null && box.dataset.sec !== String(sec)) sfx.play('alarm');
+      box.dataset.sec = sec ?? '';
       if (sec !== null) $('net-trouble-txt').textContent = `Victoire par forfait dans ${sec} s`;
     },
     onRtt: (rtt) => { if (mode === 'online') $('net-badge').textContent = `en ligne · ping ${rtt} ms`; },
@@ -307,7 +427,7 @@ function tick() {
   if (paused || game.over) return true;
   const cmds = pending;
   pending = [];
-  cmds.push(...bot.think(game));
+  if (tutorial.botActive) cmds.push(...bot.think(game));
   game.step(cmds);
   if (game.over) endGame();
   return true;
@@ -317,8 +437,13 @@ function render(alpha) {
   if (!game) return;
   const events = game.drainEvents();
   renderer.render(game, paused ? 1 : alpha, events);
-  if (mode !== 'demo') hud.handleEvents(events);
+  if (mode !== 'demo') {
+    hud.handleEvents(events);
+    sfx.handleEvents(events, me, panOf);
+    for (const e of events) if (e.type === 'evolve' && e.side === me) sfx.setMusicEra(e.era);
+  }
   hud.update(game);
+  tutorial.update();
 }
 
 bindKeyboard({
@@ -345,15 +470,31 @@ function buildModeScreen() {
   }
   const on = save.stats?.online;
   $('online-record').textContent = on ? `${on.won} victoire(s) sur ${on.played}` : '';
+  // Première visite : le tutoriel est mis en avant.
+  const tb = $('btn-mode-tuto');
+  tb.classList.toggle('selected', !save.tutorialDone);
+  tb.querySelector('span').textContent = save.tutorialDone
+    ? 'Une partie guidée de 2 minutes pour revoir les bases'
+    : 'Recommandé pour commencer : une partie guidée de 2 minutes';
+  if (!save.tutorialDone) list.querySelectorAll('.selected').forEach((b) => b.classList.remove('selected'));
 }
 
 function toMenu() {
+  if (tutorial.active) tutorial.finish(false);
+  sfx.stopMusic();
   closeMatch();
   startDemo();
+  updateMenuRecord();
   showScreen('menu');
 }
 
 onPress($('btn-play'), () => { buildModeScreen(); showScreen('mode'); });
+onPress($('btn-tuto'), startTutorial);
+onPress($('btn-mode-tuto'), startTutorial);
+onPress($('btn-options'), () => openOptions('menu'));
+onPress($('btn-pause-options'), () => openOptions('pause'));
+onPress($('tuto-skip'), () => tutorial.finish(false));
+onPress($('tuto-next'), () => tutorial.next());
 onPress($('btn-mode-back'), () => showScreen('menu'));
 onPress($('btn-online'), () => openLobby());
 onPress($('btn-host'), hostOnline);
@@ -383,6 +524,7 @@ if (new URLSearchParams(location.search).has('debug')) {
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && mode === 'solo' && game && !paused && !game.over) togglePause();
+  sfx.suspend(document.hidden);
 });
 window.addEventListener('beforeunload', () => { if (match && !match.ended) match.forfeit(); });
 
@@ -397,6 +539,8 @@ function startDemo() {
   paused = false;
 }
 
+applyOptions();
+updateMenuRecord();
 startDemo();
 // Lien d'invitation : ?join=CODE ouvre directement l'écran JcJ avec le code pré-rempli.
 const invite = normalizeCode(new URLSearchParams(location.search).get('join') ?? '');

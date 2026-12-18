@@ -186,6 +186,7 @@ export class Game {
         if (this.canUnlock(side)) {
           p.bandwidth -= this.unlockCost(side);
           p.slotsUnlocked++;
+          this.events.push({ type: 'unlock', side });
         }
         break;
       case 'power':
@@ -264,7 +265,7 @@ export class Game {
   #spawn(p, def) {
     const u = new Unit(this.nextId++, p.side, def, p.base.front);
     this.units.push(u);
-    this.events.push({ type: 'spawn', side: p.side, x: u.x, era: def.era });
+    this.events.push({ type: 'spawn', side: p.side, x: u.x, era: def.era, archetype: def.archetype });
   }
 
   #updateProduction(p) {
