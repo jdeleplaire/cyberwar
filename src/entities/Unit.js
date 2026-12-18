@@ -25,8 +25,8 @@ export class Unit {
     if (this.stun > 0) { this.stun--; this.state = 'idle'; return; }
     const owner = game.players[this.side];
     const haste = owner.haste > 0 ? 1 + owner.hasteBonus : 1;
-    const slowMult = 1 - this.slow;
-    if (this.cooldown > 0) this.cooldown -= haste * slowMult;
+    const slowMult = 1 - this.slow; // le Honeypot ralentit la marche, pas la cadence de tir
+    if (this.cooldown > 0) this.cooldown -= haste;
 
     // Ennemi le plus proche devant (ou au contact).
     let target = null;

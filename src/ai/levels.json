@@ -38,7 +38,7 @@
   },
   "difficile": {
     "label": "Difficile",
-    "desc": "Contre-sélection quasi parfaite, attaques groupées, +20 % de revenu.",
+    "desc": "Défense dès l'ouverture, contre-sélection quasi parfaite, attaques groupées, +20 % de revenu.",
     "thinkMin": 15,
     "thinkVar": 10,
     "counterChance": 0.95,
@@ -52,6 +52,9 @@
     "powerDelay": 0,
     "waveSize": 4,
     "incomeBonus": 0.2,
-    "savingsRate": 0.35
+    "savingsRate": 0.35,
+    "waveMaxWait": 8,
+    "fillQueue": true,
+    "opening": "honeypot"
   }
 }

@@ -22,9 +22,11 @@ export class Bot {
     this.evolveReadySince = null;
     this.powerReadySince = null;
     this.saving = false; // mode "vague" : on économise pour envoyer un groupe
+    this.savingSince = 0;
     this.goal = null;    // achat planifié : { cost, cmd, era, valid(game) }
     this.savings = 0;    // part de la bande passante réservée à l'objectif
     this.lastThink = 0;
+    this.openingDone = !this.cfg.opening;
   }
 
   static incomeBonus(level) {
@@ -42,6 +44,17 @@ export class Bot {
     const view = this.#observe(game);
     const power = this.#power(game, view);
     if (power) cmds.push(power);
+
+    // Ouverture : une défense achetée tout de suite, comme le ferait un bon joueur
+    // (une tourelle précoce tue les premières unités adverses et rapporte primes et XP).
+    if (!this.openingDone) {
+      this.openingDone = view.me.slots.some(Boolean) || game.tick > 60 * game.rules.tickRate;
+      if (!this.openingDone && view.danger === 0 && game.canBuild(this.side, 0, this.cfg.opening)) {
+        cmds.push({ player: this.side, type: 'build', slot: 0, turretId: this.cfg.opening });
+        this.openingDone = true;
+        return cmds;
+      }
+    }
 
     // Épargne : une part du revenu (savingsRate) est réservée aux achats planifiés
     // (défense, emplacement, amélioration, élite) ; le reste finance les unités.
@@ -73,6 +86,7 @@ export class Bot {
     let alliesForward = 0;
     let enemyHp = 0;
     let allyHp = 0;
+    const dangerRadius = this.cfg.dangerRadius ?? 250;
     for (const u of game.units) {
       const dist = Math.abs(u.x - me.base.front);
       if (u.side === this.side) {
@@ -85,7 +99,7 @@ export class Bot {
       enemyHp += u.hp;
       const w = 1 + (L - dist) / L;
       threat[u.def.archetype] = (threat[u.def.archetype] ?? 0) + u.hp * w;
-      if (dist < 250) danger++;
+      if (dist < dangerRadius) danger++;
     }
     const main = Object.keys(threat).sort((a, b) => threat[b] - threat[a])[0] ?? null;
     return { me, threat, main, danger, enemyCount, allyCount, alliesForward, enemyHp, allyHp };
@@ -122,9 +136,15 @@ export class Bot {
     if (cfg.waveSize > 0) {
       const avg = basic.reduce((s, d) => s + d.cost, 0) / basic.length;
       const target = avg * cfg.waveSize;
-      if (!this.saving && me.queue.length === 0 && v.allyCount < 2 && spendable < target) this.saving = true;
+      const calm = v.enemyCount === 0 || v.allyHp > v.enemyHp * 1.2;
+      if (!this.saving && calm && me.queue.length === 0 && v.allyCount < 2 && spendable < target) {
+        this.saving = true;
+        this.savingSince = game.tick;
+      }
       if (this.saving) {
-        if (spendable < target) return null;
+        // On n'attend jamais longtemps la voie vide : au-delà de waveMaxWait, on envoie ce qu'on a.
+        const waited = (game.tick - this.savingSince) / game.rules.tickRate;
+        if (spendable < target && calm && waited < (cfg.waveMaxWait ?? 8)) return null;
         this.saving = false;
       }
     }
@@ -136,8 +156,8 @@ export class Bot {
     if (spendable < choice.cost + this.reserve) return null;
     this.reserve = this.rng.int(Math.max(1, Math.round(choice.cost * 0.25)));
     const cmds = [this.#cmd(choice)];
-    // En vague, on remplit la file tant que le budget suit.
-    if (cfg.waveSize > 0) {
+    // En vague, ou si l'argent dort (fillQueue), on remplit la file tant que le budget suit.
+    if (cfg.waveSize > 0 || cfg.fillQueue) {
       let budget = spendable - choice.cost;
       for (let i = me.queue.length + 1; i < cfg.maxQueue; i++) {
         const next = v.main && this.rng.next() < cfg.counterChance ? byArch[counterOf(v.main)] : this.rng.pick(basic);
@@ -229,6 +249,7 @@ export class Bot {
     const tanks = v.threat.tank ?? 0;
     const total = Object.values(v.threat).reduce((s, x) => s + x, 0) || 1;
     if (!owned.has('pare_feu')) return 'pare_feu';
+    if (this.cfg.opening && !owned.has('honeypot')) return 'honeypot';
     if (hpRatio < 0.6 && !owned.has('proxy')) return 'proxy';
     if (this.level === 'facile') return this.rng.pick(['antivirus', 'ids_ips']);
     if (tanks / total > 0.4 && !owned.has('antivirus')) return 'antivirus';

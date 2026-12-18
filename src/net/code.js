@@ -1,7 +1,7 @@
 // Codes de partie : 6 caractères sans ambiguïté (pas de 0/O, 1/I/L).
 export const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 export const CODE_LENGTH = 6;
-export const PROTOCOL = 1; // à incrémenter si le format des messages ou la simulation change
+export const PROTOCOL = 2; // à incrémenter si le format des messages ou la simulation change
 
 // Math.random est acceptable ici : le code ne touche jamais la simulation.
 export function makeCode(rand = Math.random) {
