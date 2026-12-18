@@ -1,106 +1,240 @@
-// IA de base (étapes 1-3) : contre-sélection, élite quand elle est riche, évolution dès que possible,
-// défenses et pouvoir spécial utilisés quand ils valent le coup.
-// Elle ne lit que l'état visible et passe par les mêmes commandes que le joueur.
-// Les 3 niveaux de difficulté arrivent à l'étape 4.
+// IA à 3 niveaux (paramètres dans levels.json).
+// Elle ne lit que ce qu'un joueur voit à l'écran (unités sur la voie, bases, défenses)
+// et agit uniquement par commandes, comme un joueur : aucune triche, sauf le bonus
+// de revenu du niveau Difficile, appliqué par la simulation (Game.incomeBonus).
 import { createRng } from '../core/rng.js';
 import { COUNTERS } from '../data/catalog.js';
+import LEVELS from './levels.json' with { type: 'json' };
+
+export const AI_LEVELS = LEVELS;
+export const AI_LEVEL_IDS = ['facile', 'normal', 'difficile'];
 
 const counterOf = (arch) => Object.keys(COUNTERS).find((a) => COUNTERS[a] === arch);
 
 export class Bot {
-  constructor(side, seed) {
+  constructor(side, seed, level = 'normal') {
     this.side = side;
+    this.level = LEVELS[level] ? level : 'normal';
+    this.cfg = LEVELS[this.level];
     this.rng = createRng(seed);
     this.nextThink = 30;
     this.reserve = 0;
+    this.evolveReadySince = null;
+    this.powerReadySince = null;
+    this.saving = false; // mode "vague" : on économise pour envoyer un groupe
+    this.goal = null;    // achat planifié : { cost, cmd, era, valid(game) }
+    this.savings = 0;    // part de la bande passante réservée à l'objectif
+    this.lastThink = 0;
+  }
+
+  static incomeBonus(level) {
+    return LEVELS[level]?.incomeBonus ?? 0;
   }
 
   think(game) {
     if (game.over) return [];
     const cmds = [];
-    if (game.canEvolve(this.side)) cmds.push({ player: this.side, type: 'evolve' });
+    const evolve = this.#evolve(game);
+    if (evolve) cmds.push(evolve);
     if (game.tick < this.nextThink) return cmds;
-    this.nextThink = game.tick + 20 + this.rng.int(20);
+    this.nextThink = game.tick + this.cfg.thinkMin + this.rng.int(this.cfg.thinkVar + 1);
 
-    const me = game.players[this.side];
-    const power = this.#power(game);
+    const view = this.#observe(game);
+    const power = this.#power(game, view);
     if (power) cmds.push(power);
-    const defense = this.#defense(game);
-    if (defense) { cmds.push(defense); return cmds; }
-    if (me.queue.length >= 2) return cmds;
 
+    // Épargne : une part du revenu (savingsRate) est réservée aux achats planifiés
+    // (défense, emplacement, amélioration, élite) ; le reste finance les unités.
+    const elapsed = (game.tick - this.lastThink) / game.rules.tickRate;
+    this.lastThink = game.tick;
+    const cap = Math.min(view.me.bandwidth, this.goal ? this.goal.cost : Infinity);
+    this.savings = Math.min(cap, this.savings + elapsed * game.income(this.side) * this.cfg.savingsRate);
+    if (this.goal && (this.goal.era !== view.me.era || !this.goal.valid(game))) this.goal = null;
+    this.goal ??= this.#pickGoal(game, view);
+    if (this.goal && this.savings >= this.goal.cost && view.me.bandwidth >= this.goal.cost) {
+      cmds.push(this.goal.cmd);
+      this.savings -= this.goal.cost;
+      this.goal = null;
+      return cmds;
+    }
+    const train = this.#train(game, view, this.goal ? Math.min(this.savings, this.goal.cost) : 0);
+    if (train) cmds.push(...train);
+    return cmds;
+  }
+
+  // Ce que l'IA "voit" : composition ennemie pondérée par la proximité, danger, forces en présence.
+  #observe(game) {
+    const me = game.players[this.side];
+    const L = game.rules.laneLength;
+    const threat = {};
+    let danger = 0;
+    let enemyCount = 0;
+    let allyCount = 0;
+    let alliesForward = 0;
+    let enemyHp = 0;
+    let allyHp = 0;
+    for (const u of game.units) {
+      const dist = Math.abs(u.x - me.base.front);
+      if (u.side === this.side) {
+        allyCount++;
+        allyHp += u.hp;
+        if (dist > L * 0.55) alliesForward++;
+        continue;
+      }
+      enemyCount++;
+      enemyHp += u.hp;
+      const w = 1 + (L - dist) / L;
+      threat[u.def.archetype] = (threat[u.def.archetype] ?? 0) + u.hp * w;
+      if (dist < 250) danger++;
+    }
+    const main = Object.keys(threat).sort((a, b) => threat[b] - threat[a])[0] ?? null;
+    return { me, threat, main, danger, enemyCount, allyCount, alliesForward, enemyHp, allyHp };
+  }
+
+  #evolve(game) {
+    if (!game.canEvolve(this.side)) { this.evolveReadySince = null; return null; }
+    this.evolveReadySince ??= game.tick;
+    if (game.tick - this.evolveReadySince < this.cfg.evolveDelay * game.rules.tickRate) return null;
+    return { player: this.side, type: 'evolve' };
+  }
+
+  // ---------- Production ----------
+  #train(game, v, reserved) {
+    const { me } = v;
+    const cfg = this.cfg;
+    if (me.queue.length >= cfg.maxQueue) return null;
     const options = game.availableUnits(this.side);
     const byArch = Object.fromEntries(options.map((d) => [d.archetype, d]));
+    const basic = options.filter((d) => d.archetype !== 'elite');
+    const cheapest = [...options].sort((a, b) => a.cost - b.cost)[0];
 
-    // Menace : PV ennemis par archétype, pondérés par la proximité de ma base.
-    const threat = {};
-    let danger = false;
-    for (const u of game.units) {
-      if (u.side === this.side) continue;
-      const distToMe = Math.abs(u.x - me.base.front);
-      const w = 1 + (game.rules.laneLength - distToMe) / game.rules.laneLength;
-      threat[u.def.archetype] = (threat[u.def.archetype] ?? 0) + u.hp * w;
-      if (distToMe < 250) danger = true;
+    // Danger : défendre tout de suite, quitte à puiser dans l'épargne.
+    if (v.danger > 0) {
+      const counter = v.main && byArch[counterOf(v.main)];
+      const pick = counter && me.bandwidth >= counter.cost && this.rng.next() < cfg.counterChance ? counter : cheapest;
+      if (me.bandwidth < pick.cost) return null;
+      this.savings = Math.min(this.savings, me.bandwidth - pick.cost);
+      return [this.#cmd(pick)];
     }
-    const main = Object.keys(threat).sort((a, b) => threat[b] - threat[a])[0];
+    const spendable = me.bandwidth - reserved;
+
+    // Mode vague (Difficile) : économiser puis envoyer un groupe d'un coup.
+    if (cfg.waveSize > 0) {
+      const avg = basic.reduce((s, d) => s + d.cost, 0) / basic.length;
+      const target = avg * cfg.waveSize;
+      if (!this.saving && me.queue.length === 0 && v.allyCount < 2 && spendable < target) this.saving = true;
+      if (this.saving) {
+        if (spendable < target) return null;
+        this.saving = false;
+      }
+    }
 
     let choice;
-    const elite = byArch.elite;
-    if (elite && me.bandwidth >= elite.cost * 1.3 && this.rng.next() < 0.6) choice = elite;
-    else if (main && this.rng.next() < 0.75) choice = byArch[counterOf(main)];
-    if (!choice) choice = this.rng.pick(options.filter((d) => d.archetype !== 'elite'));
+    if (v.main && this.rng.next() < cfg.counterChance) choice = byArch[counterOf(v.main)];
+    if (!choice) choice = this.rng.pick(basic);
 
-    if (me.bandwidth >= choice.cost + this.reserve) {
-      this.reserve = this.rng.int(Math.max(1, Math.round(choice.cost)));
-      cmds.push({ player: this.side, type: 'train', unitId: choice.id });
-    } else if (danger) {
-      const cheapest = [...options].sort((a, b) => a.cost - b.cost)[0];
-      if (me.bandwidth >= cheapest.cost) cmds.push({ player: this.side, type: 'train', unitId: cheapest.id });
+    if (spendable < choice.cost + this.reserve) return null;
+    this.reserve = this.rng.int(Math.max(1, Math.round(choice.cost * 0.25)));
+    const cmds = [this.#cmd(choice)];
+    // En vague, on remplit la file tant que le budget suit.
+    if (cfg.waveSize > 0) {
+      let budget = spendable - choice.cost;
+      for (let i = me.queue.length + 1; i < cfg.maxQueue; i++) {
+        const next = v.main && this.rng.next() < cfg.counterChance ? byArch[counterOf(v.main)] : this.rng.pick(basic);
+        if (!next || budget < next.cost) break;
+        budget -= next.cost;
+        cmds.push(this.#cmd(next));
+      }
     }
     return cmds;
   }
 
-  // Pouvoir : lancé quand il touche assez de monde (ou une cible de valeur).
-  #power(game) {
-    if (!game.canUsePower(this.side)) return null;
+  #cmd(def) {
+    return { player: this.side, type: 'train', unitId: def.id };
+  }
+
+  // ---------- Pouvoir spécial ----------
+  #power(game, v) {
+    if (!game.canUsePower(this.side)) { this.powerReadySince = null; return null; }
+    this.powerReadySince ??= game.tick;
+    if (game.tick - this.powerReadySince < this.cfg.powerDelay * game.rules.tickRate) return null;
     const pw = game.power(this.side);
-    const me = game.players[this.side];
+    const min = this.cfg.powerMinTargets;
     const enemies = game.units.filter((u) => u.side !== this.side);
-    const allies = game.units.filter((u) => u.side === this.side);
-    const near = enemies.filter((u) => Math.abs(u.x - me.base.front) < 400).length;
+    const valuable = enemies.some((u) => u.def.archetype === 'elite' || (u.def.archetype === 'tank' && u.def.era >= game.players[this.side].era));
     let use;
     switch (pw.effect) {
-      case 'haste': use = allies.length >= 4; break;
+      case 'haste': use = v.allyCount >= min && (this.level !== 'difficile' || v.alliesForward >= 2); break;
       case 'strike':
-      case 'convert': use = enemies.some((u) => u.def.archetype === 'elite' || u.def.archetype === 'tank'); break;
-      default: use = enemies.length >= 4 || near >= 3;
+      case 'convert': use = valuable || enemies.length >= min + 2; break;
+      case 'freeze':
+      case 'pushBack': use = v.danger >= Math.max(1, min - 2) || enemies.length >= min + 1; break;
+      default: use = enemies.length >= min;
     }
     return use ? { player: this.side, type: 'power' } : null;
   }
 
-  // Défenses : remplit les emplacements quand il y a de la marge, puis améliore.
-  #defense(game) {
+  // ---------- Objectifs d'épargne ----------
+  #pickGoal(game, v) {
     const side = this.side;
-    const me = game.players[side];
-    const elite = game.availableUnits(side).find((d) => d.archetype === 'elite');
-    const margin = elite ? elite.cost * 0.6 : 50;
+    const { me } = v;
+    const cfg = this.cfg;
+    const era = me.era;
+    const built = me.slots.filter(Boolean).length;
     const free = me.slots.findIndex((t, i) => i < me.slotsUnlocked && !t);
-    if (free >= 0) {
-      const enemyTanks = game.units.filter((u) => u.side !== side && u.def.archetype === 'tank').length;
-      const hpRatio = me.base.hp / me.base.maxHp;
-      const owned = new Set(me.slots.filter(Boolean).map((t) => t.id));
-      let pick = 'pare_feu';
-      if (owned.has('pare_feu')) pick = enemyTanks >= 2 ? 'antivirus' : 'ids_ips';
-      if (hpRatio < 0.6 && !owned.has('proxy')) pick = 'proxy';
-      else if (hpRatio < 0.8 && !owned.has('honeypot') && owned.size >= 2) pick = 'honeypot';
-      if (me.bandwidth >= game.buildCost(side, pick) + margin) return { player: side, type: 'build', slot: free, turretId: pick };
-      return null;
+    const candidates = [];
+
+    if (free >= 0 && built < cfg.maxSlots) {
+      const turretId = this.#chooseTurret(game, v);
+      candidates.push({
+        weight: 3, cost: game.buildCost(side, turretId), era,
+        cmd: { player: side, type: 'build', slot: free, turretId },
+        valid: (g) => !g.players[side].slots[free],
+      });
+    } else if (cfg.unlock && free < 0 && me.slotsUnlocked < cfg.maxSlots && me.slotsUnlocked < me.slots.length) {
+      candidates.push({
+        weight: 1, cost: game.unlockCost(side), era,
+        cmd: { player: side, type: 'unlock' },
+        valid: (g) => g.players[side].slotsUnlocked === me.slotsUnlocked,
+      });
     }
-    if (game.canUnlock(side) && me.bandwidth >= game.unlockCost(side) + margin * 2) return { player: side, type: 'unlock' };
-    const up = me.slots.findIndex((t, i) => t && game.canUpgrade(side, i));
-    if (up >= 0 && me.bandwidth >= game.upgradeCost(side, up) + margin * 2 && this.rng.next() < 0.3) {
-      return { player: side, type: 'upgrade', slot: up };
+    if (cfg.upgrades) {
+      const up = me.slots.findIndex((t) => t && t.level < 3);
+      if (up >= 0) {
+        candidates.push({
+          weight: 1, cost: game.upgradeCost(side, up), era,
+          cmd: { player: side, type: 'upgrade', slot: up },
+          valid: (g) => !!g.players[side].slots[up] && g.players[side].slots[up].level < 3,
+        });
+      }
     }
-    return null;
+    const elite = game.availableUnits(side).find((d) => d.archetype === 'elite');
+    if (elite && this.rng.next() < cfg.eliteChance) {
+      candidates.push({
+        weight: 2, cost: elite.cost, era,
+        cmd: { player: side, type: 'train', unitId: elite.id },
+        valid: (g) => g.players[side].queue.length < g.rules.queueMax,
+      });
+    }
+    if (!candidates.length) return null;
+    const total = candidates.reduce((s, c) => s + c.weight, 0);
+    let r = this.rng.next() * total;
+    for (const c of candidates) { r -= c.weight; if (r <= 0) return c; }
+    return candidates[candidates.length - 1];
+  }
+
+  #chooseTurret(game, v) {
+    const owned = new Set(v.me.slots.filter(Boolean).map((t) => t.id));
+    const hpRatio = v.me.base.hp / v.me.base.maxHp;
+    const tanks = v.threat.tank ?? 0;
+    const total = Object.values(v.threat).reduce((s, x) => s + x, 0) || 1;
+    if (!owned.has('pare_feu')) return 'pare_feu';
+    if (hpRatio < 0.6 && !owned.has('proxy')) return 'proxy';
+    if (this.level === 'facile') return this.rng.pick(['antivirus', 'ids_ips']);
+    if (tanks / total > 0.4 && !owned.has('antivirus')) return 'antivirus';
+    if (v.enemyCount >= 6 && !owned.has('ids_ips')) return 'ids_ips';
+    if (hpRatio < 0.85 && !owned.has('honeypot')) return 'honeypot';
+    for (const id of ['antivirus', 'ids_ips', 'proxy', 'honeypot']) if (!owned.has(id)) return id;
+    return 'pare_feu';
   }
 }

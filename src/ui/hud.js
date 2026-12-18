@@ -24,7 +24,7 @@ export class Hud {
       evolve: $('btn-evolve'), evolveFill: $('evolve-fill'), evolveLabel: $('evolve-label'),
       toast: $('toast'),
       power: $('btn-power'), powerFill: $('power-fill'), powerName: $('power-name'), powerTime: $('power-time'),
-      defBtn: $('btn-defense'), defPanel: $('defense-panel'),
+      defBtn: $('btn-defense'), defPanel: $('defense-panel'), overload: $('overload'),
     };
     onPress(this.el.power, () => onPower(this.el.power));
     onPress(this.el.defBtn, () => this.toggleDefense());
@@ -240,8 +240,19 @@ export class Hud {
     this.el.power.title = pw.desc;
     if (this.defenseOpen) this.#updateDefense(game);
 
+    // Surcharge réseau : préavis d'une minute, puis alerte clignotante.
+    const left = game.rules.overload.startMinutes * 60 - game.tick / 60;
+    const over = game.overloadMinutes() > 0;
+    const showOver = over || left < 60;
+    this.#set('ovH', this.el.overload, 'class', showOver ? (over ? 'active' : '') : 'hidden');
+    if (showOver) {
+      this.#set('ovT', this.el.overload, 'text', over
+        ? `SURCHARGE RÉSEAU · défenses ${Math.round(game.turretEfficiency() * 100)} %`
+        : `Surcharge réseau dans ${Math.ceil(left)} s`);
+    }
+
     this.#set('bw', this.el.bw, 'text', `${Math.floor(me.bandwidth)} Mo`);
-    this.#set('inc', this.el.income, 'text', `+${game.income(0)} Mo/s`);
+    this.#set('inc', this.el.income, 'text', `+${Math.round(game.income(0) * 10) / 10} Mo/s`);
 
     for (const { b, def } of this.unitButtons) b.classList.toggle('off', !game.canTrain(0, def.id));
 

@@ -21,7 +21,7 @@
         <span id="xp-txt" class="num"></span>
       </div>
       <div class="base-info right">
-        <span class="label">IA</span>
+        <span class="label" id="foe-label">IA</span>
         <div class="bar"><div id="hp-right" class="fill"></div></div>
         <span class="num"><span id="era-right"></span> · <span id="hp-right-txt"></span></span>
       </div>
@@ -31,6 +31,7 @@
       <canvas id="game" width="640" height="230"></canvas>
       <div id="queue" title="File de production"></div>
       <div id="toast"></div>
+      <div id="overload" class="hidden"></div>
       <div id="defense-panel" class="hidden"></div>
     </main>
 
@@ -56,7 +57,7 @@
       <div class="panel">
         <h1>AGE OF NETWORK</h1>
         <p class="sub">De l'ARPANET au réseau quantique</p>
-        <button id="btn-play" class="big">Jouer contre l'IA</button>
+        <button id="btn-play" class="big">Jouer</button>
         <div class="help">
           <p>Détruis l'infrastructure adverse en envoyant des attaques sur la ligne.</p>
           <p><b>Rapide</b> bat <b>Distance</b> · <b>Distance</b> bat <b>Tank</b> · <b>Tank</b> bat <b>Rapide</b></p>
@@ -64,7 +65,19 @@
           <p>Installe des <b>défenses</b> sur ta base et déclenche le <b>pouvoir spécial</b> de ton ère.</p>
           <p class="keys">1-4 : attaques · D : défenses · Q : pouvoir · E : évoluer · Échap / P : pause</p>
         </div>
-        <p class="version">Prototype — étape 3</p>
+        <p class="version">Prototype — étape 4</p>
+      </div>
+    </section>
+
+    <section id="screen-mode" class="overlay hidden">
+      <div class="panel">
+        <h2>CHOIX DU MODE</h2>
+        <p class="sub">Solo contre l'IA</p>
+        <div id="difficulty-list" class="mode-list"></div>
+        <button class="mode-btn disabled" disabled>
+          <b>JcJ en ligne</b><span>1 contre 1 par code de partie (étape 5)</span>
+        </button>
+        <button id="btn-mode-back">Retour</button>
       </div>
     </section>
 
