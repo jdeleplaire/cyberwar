@@ -168,3 +168,24 @@ test('pouvoirs : recharge, gel, intrication', () => {
   g.step([{ player: 0, type: 'power' }]);
   assert.equal(g.units[0].side, 0, 'unité convertie');
 });
+
+test('IA Difficile : une défense achetée dès l\'ouverture', () => {
+  const g = new Game({ seed: 5 });
+  const bot = new Bot(1, 9, 'difficile');
+  while (g.tick < 60 * 10) g.step(bot.think(g));
+  assert.equal(g.players[1].slots[0]?.id, 'honeypot');
+});
+
+test('Honeypot : ralentit la marche mais pas la cadence d\'attaque', () => {
+  const g = new Game({ seed: 1 });
+  g.applyCommand({ player: 1, type: 'build', slot: 0, turretId: 'honeypot' });
+  g.applyCommand({ player: 0, type: 'train', unitId: 'paquet_perdu' });
+  let unit = null;
+  for (let i = 0; i < 60 * 60 && !unit?.slow; i++) { g.step([]); unit = g.units.find((u) => u.side === 0); }
+  assert.ok(unit && unit.slow > 0, 'l\'unité entre dans la zone du Honeypot');
+  unit.cooldown = 30;
+  const x = unit.x;
+  g.step([]);
+  if (unit.slow > 0) assert.equal(unit.cooldown, 29, 'la recharge avance normalement');
+  assert.ok(unit.x - x < unit.def.speed / 60, 'la marche est ralentie');
+});
