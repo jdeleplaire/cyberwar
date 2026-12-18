@@ -194,6 +194,12 @@ export class Sfx {
       case 'victory': [523, 659, 784, 1047, 784, 1047].forEach((f, i) => this.tone({ f, dur: i === 5 ? 0.5 : 0.12, vol: 0.14 * v, at: i * 0.12 })); break;
       case 'defeat': [392, 330, 262, 196].forEach((f, i) => this.tone({ type: 'triangle', f, dur: i === 3 ? 0.7 : 0.2, vol: 0.16 * v, at: i * 0.22 })); break;
       case 'alarm': this.tone({ f: 880, dur: 0.08, vol: 0.08 * v }); break;
+      case 'cacheSpawn': [1568, 2093].forEach((f, i) => this.tone({ type: 'triangle', f, dur: 0.12, vol: 0.06 * v, at: i * 0.08, pan })); break;
+      case 'cache': // « pièce » 8 bits
+        this.tone({ f: 988, dur: 0.06, vol: 0.12 * v, pan });
+        this.tone({ f: 1319, dur: 0.22, vol: 0.12 * v, pan, at: 0.06 });
+        break;
+      case 'boost': [262, 330, 392, 523, 659, 784].forEach((f, i) => this.tone({ f, dur: 0.06, vol: 0.1 * v, at: i * 0.04 })); break;
       default: break;
     }
   }
@@ -333,6 +339,9 @@ export class Sfx {
         case 'upgrade': if (mine) this.play('upgrade', { pan: -0.6 }); break;
         case 'sell': if (mine) this.play('sell', { pan: -0.6 }); break;
         case 'unlock': if (mine) this.play('unlock'); break;
+        case 'boost': if (mine) this.play('boost'); break;
+        case 'cacheSpawn': this.play('cacheSpawn', { pan }); break;
+        case 'cache': this.play('cache', { pan, vol: mine ? 1 : 0.6 }); break;
         case 'power': this.play('power', { effect: e.effect, vol }); break;
         case 'beam': this.play('beam', { pan }); break;
         case 'orbital': this.play('orbital', { pan }); break;

@@ -58,6 +58,20 @@ export const SPRITES = {
     '.o.....o..',
   ]],
 
+  // ---------- Paquet de données (bonus sur la voie) ----------
+  cache: [[
+    '..oooooooo..',
+    '.o++++++++o.',
+    'o++oooooo++o',
+    'o+o#w##w#o+o',
+    'o+o######o+o',
+    'o+o#w##w#o+o',
+    'o++oooooo++o',
+    'o*########*o',
+    '.o********o.',
+    '..oooooooo..',
+  ]],
+
   // ---------- Repli par archétype ----------
   rapide: [[
     '..ooooooo..',

@@ -22,11 +22,21 @@ npm run build    # site statique dans dist/
 | Envoyer une attaque | touches 1-4 ou clic | toucher le bouton |
 | Évoluer | E ou bouton | bouton Évoluer |
 | Défenses (acheter, améliorer, vendre) | D ou bouton | bouton Défenses |
+| Améliorer le débit | B ou clic sur la bande passante | toucher la bande passante |
 | Pouvoir spécial | Q ou bouton | bouton Pouvoir |
 | Pause | Échap / P / bouton II | bouton II |
 | Couper le son | M ou bouton SON | bouton SON |
 
 Mode test : ajouter `?debug` à l'URL, puis la touche **X** donne de l'XP, de la bande passante et recharge le pouvoir, **T** avance l'horloge d'une minute (solo).
+
+## Bonus de bande passante
+
+- **Débit** : 4 améliorations (Routeur optimisé, Compression, Qualité de service, Agrégation de liens),
+  +25 % de revenu chacune, pour toute la partie. Prix de base 60 / 120 / 200 / 320 Mo, ×1,5 par ère.
+- **Paquets de données** : toutes les 40 s (dès 0:30), un paquet doré apparaît près du milieu de la voie
+  (position tirée avec l'aléa seedé, donc identique en ligne). La première unité qui passe dessus rapporte
+  15 s de revenu à son camp. Il disparaît au bout de 25 s.
+- Réglages dans `src/data/rules.json` → `economy`. L'IA investit aussi dans son débit (`maxBoost` dans `levels.json`).
 
 ## Tutoriel, options, sauvegarde
 

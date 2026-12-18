@@ -17,5 +17,12 @@
     "armor":       { "rangedReduction": 0.3 },
     "antiDefense": { "multiplier": 2 },
     "swarm":       { "count": 5, "spacing": 14 }
-  }
+  },
+ "economy":{
+  "boosts":[
+   {"name":"Routeur optimisé","bonus":0.25,"cost":60},
+   {"name":"Compression","bonus":0.25,"cost":120},
+   {"name":"Qualité de service","bonus":0.25,"cost":200},
+   {"name":"Agrégation de liens","bonus":0.25,"cost":320}],
+  "cache":{"firstAt":30,"interval":40,"lifetime":25,"incomeSeconds":15,"spread":150,"pickupRange":12}}
 }

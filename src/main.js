@@ -55,6 +55,7 @@ function queue(cmd, ok, btn) {
 const requestTrain = (unitId, btn) => queue({ type: 'train', unitId }, canAct() && game.canTrain(me, unitId), btn);
 const requestEvolve = (btn) => queue({ type: 'evolve' }, canAct() && game.canEvolve(me), btn);
 const requestPower = (btn) => queue({ type: 'power' }, canAct() && game.canUsePower(me), btn);
+const requestBoost = (btn) => queue({ type: 'boost' }, canAct() && game.canBoost(me), btn);
 
 // Commandes de défense : vérifiées localement pour un retour immédiat, revalidées par la simulation.
 const DEFENSE_CHECKS = {
@@ -86,7 +87,7 @@ function setupPauseScreen() {
 
 const hud = new Hud({
   onTrain: requestTrain, onEvolve: requestEvolve, onPause: togglePause,
-  onPower: requestPower, onDefense: requestDefense,
+  onPower: requestPower, onDefense: requestDefense, onBoost: requestBoost,
 });
 
 const tutorial = new Tutorial({
@@ -194,6 +195,8 @@ function endGame(result = null) {
     ['Unités détruites', s.kills],
     ['Défenses installées', s.turretsBuilt],
     ['Pouvoirs utilisés', s.powersUsed],
+    ['Débit amélioré', `niveau ${game.players[me].boost}/4`],
+    ['Paquets de données', `${s.cachesTaken} (+${Math.round(s.bonusBandwidth)} Mo)`],
     ['Ère atteinte', `${game.players[me].era} · ${getEra(game.players[me].era).name}`],
     ['Bande passante gagnée', `${Math.round(s.bandwidthEarned)} Mo`],
   ];
@@ -450,6 +453,7 @@ bindKeyboard({
   onUnit: (i) => { const id = hud.unitIdAt(i); if (id) requestTrain(id, hud.unitButtons[i]?.b); },
   onEvolve: () => requestEvolve($('btn-evolve')),
   onPower: () => requestPower($('btn-power')),
+  onBoost: () => requestBoost($('bandwidth')),
   onDefense: () => { if (canAct()) hud.toggleDefense(); },
   onPause: togglePause,
 });

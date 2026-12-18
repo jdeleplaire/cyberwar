@@ -158,6 +158,13 @@ export function getPowerForEra(era) {
 }
 
 // PV du tank de l'ère : unité de mesure des dégâts des pouvoirs.
+// Bonus de bande passante : améliorations de débit (prix selon l'ère) et paquets de données.
+export const ECONOMY = rules.economy;
+export function boostCost(level, era) {
+  const b = rules.economy.boosts[level];
+  return b ? roundStat(b.cost * eraMult('cost', era)) : null;
+}
+
 export function tankHp(era) {
   return getUnitsForEra(era).find((d) => d.archetype === 'tank').hp;
 }
