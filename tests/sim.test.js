@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Game } from '../src/core/game.js';
 import { Bot, AI_LEVEL_IDS } from '../src/ai/bot.js';
-import { getUnitDef, getEra } from '../src/data/catalog.js';
+import { getUnitDef, getEra, isCounter, counterOf } from '../src/data/catalog.js';
 
 function runMatch(seed, maxTicks = 60 * 60 * 25) {
   const g = new Game({ seed });
@@ -24,9 +24,18 @@ test('les stats correspondent au tableau d\'équilibrage', () => {
   const t = getUnitDef('boucle_routage');
   assert.deepEqual([t.cost, t.hp, t.damage], [35, 170, 14]);
   const e8 = getUnitDef('singularite');
-  assert.deepEqual([e8.cost, e8.hp, e8.damage], [1700, 8600, 860]);
+  assert.deepEqual([e8.cost, e8.hp, e8.damage], [2050, 7500, 700]);
+  const e1 = getUnitDef('ver_morris');
+  assert.deepEqual([e1.cost, e1.prodTime, e1.hp, e1.damage], [120, 6, 280, 26]);
   const mini = getUnitDef('ddos__mini');
   assert.equal(mini.hp, 52);
+});
+
+test('distance contre tank et élite (bonus x1,5), pas les autres', () => {
+  assert.ok(isCounter('distance', 'elite') && isCounter('distance', 'tank'));
+  assert.ok(!isCounter('distance', 'rapide') && !isCounter('elite', 'tank'));
+  assert.equal(counterOf('elite'), 'distance');
+  assert.equal(counterOf('distance'), 'rapide');
 });
 
 test('simulation déterministe (même seed + mêmes commandes = même état)', () => {
@@ -108,8 +117,8 @@ test('mort subite : toute partie se termine avant 20 min', () => {
 
 test('bonus de revenu du Difficile appliqué par la simulation', () => {
   const g = new Game({ seed: 1, incomeBonus: [0, Bot.incomeBonus('difficile')] });
-  assert.equal(g.income(0), 3);
-  assert.ok(Math.abs(g.income(1) - 3.6) < 1e-9);
+  assert.ok(Math.abs(g.income(0) - 3.3) < 1e-9);
+  assert.ok(Math.abs(g.income(1) - 3.96) < 1e-9);
 });
 
 test('IA contre IA : rythme des ères (mesure)', () => {

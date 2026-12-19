@@ -3,13 +3,12 @@
 // et agit uniquement par commandes, comme un joueur : aucune triche, sauf le bonus
 // de revenu du niveau Difficile, appliqué par la simulation (Game.incomeBonus).
 import { createRng } from '../core/rng.js';
-import { COUNTERS } from '../data/catalog.js';
+import { counterOf } from '../data/catalog.js';
 import LEVELS from './levels.json' with { type: 'json' };
 
 export const AI_LEVELS = LEVELS;
 export const AI_LEVEL_IDS = ['facile', 'normal', 'difficile'];
 
-const counterOf = (arch) => Object.keys(COUNTERS).find((a) => COUNTERS[a] === arch);
 
 export class Bot {
   constructor(side, seed, level = 'normal') {
@@ -86,12 +85,14 @@ export class Bot {
     let alliesForward = 0;
     let enemyHp = 0;
     let allyHp = 0;
+    let allyTank = false;
     const dangerRadius = this.cfg.dangerRadius ?? 250;
     for (const u of game.units) {
       const dist = Math.abs(u.x - me.base.front);
       if (u.side === this.side) {
         allyCount++;
         allyHp += u.hp;
+        if (u.def.archetype === 'tank') allyTank = true;
         if (dist > L * 0.55) alliesForward++;
         continue;
       }
@@ -102,7 +103,8 @@ export class Bot {
       if (dist < dangerRadius) danger++;
     }
     const main = Object.keys(threat).sort((a, b) => threat[b] - threat[a])[0] ?? null;
-    return { me, threat, main, danger, enemyCount, allyCount, alliesForward, enemyHp, allyHp };
+    const baseHpRatio = me.base.hp / me.base.maxHp;
+    return { me, threat, main, danger, enemyCount, allyCount, alliesForward, enemyHp, allyHp, allyTank, baseHpRatio };
   }
 
   #evolve(game) {
@@ -124,8 +126,13 @@ export class Bot {
 
     // Danger : défendre tout de suite, quitte à puiser dans l'épargne.
     if (v.danger > 0) {
-      const counter = v.main && byArch[counterOf(v.main)];
-      const pick = counter && me.bandwidth >= counter.cost && this.rng.next() < cfg.counterChance ? counter : cheapest;
+      let counter = v.main && byArch[counterOf(v.main)];
+      // Face à une élite : un tank pour encaisser devant, des unités à distance derrière.
+      if (v.main === 'elite' && !v.allyTank && byArch.tank) counter = byArch.tank;
+      const smart = counter && this.rng.next() < cfg.counterChance;
+      let pick = smart && me.bandwidth >= counter.cost ? counter : cheapest;
+      // Jeter des unités rapides une à une dans une élite ne sert à rien : mieux vaut attendre le bon contre.
+      if (smart && pick !== counter && v.main === 'elite' && v.baseHpRatio > 0.35) return null;
       if (me.bandwidth < pick.cost) return null;
       this.savings = Math.min(this.savings, me.bandwidth - pick.cost);
       return [this.#cmd(pick)];

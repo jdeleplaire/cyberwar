@@ -10,7 +10,7 @@ const STEPS = [
     done: (g, me) => g.players[me].stats.unitsSent > 0 || g.players[me].queue.length > 0,
   },
   {
-    text: 'Tes unités avancent seules et frappent tout ce qu\'elles croisent. Chaque type en bat un autre : <b>Rapide</b> bat <b>Distance</b>, <b>Distance</b> bat <b>Tank</b>, <b>Tank</b> bat <b>Rapide</b>. L\'adversaire arrive : envoie un <b>Tank</b> (touche <b>2</b>).',
+    text: 'Tes unités avancent seules et frappent tout ce qu\'elles croisent. Chaque type en bat un autre : <b>Rapide</b> bat <b>Distance</b>, <b>Distance</b> bat <b>Tank</b> et <b>Élite</b>, <b>Tank</b> bat <b>Rapide</b>. L\'adversaire arrive : envoie un <b>Tank</b> (touche <b>2</b>).',
     focus: () => '#unit-buttons .unit-btn:nth-child(2)',
     enter: (g, me) => { const p = g.players[me]; p.bandwidth = Math.max(p.bandwidth, 60); },
     done: (g, me, t) => t.trained.has(getUnitsForEra(1).find((u) => u.archetype === 'tank').id),

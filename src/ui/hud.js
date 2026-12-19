@@ -66,7 +66,7 @@ export class Hud {
       b.className = `unit-btn arch-${def.archetype}`;
       const hint = def.trait
         ? TRAIT_LABEL[def.trait]
-        : COUNTERS[def.archetype] ? `fort vs ${ARCH_LABEL[COUNTERS[def.archetype]].toLowerCase()}` : 'puissante';
+        : COUNTERS[def.archetype] ? `fort vs ${COUNTERS[def.archetype].map((a) => ARCH_LABEL[a].toLowerCase()).join(', ')}` : 'puissante';
       b.innerHTML = `
         <span class="key">${i + 1}</span>
         <canvas class="icon"></canvas>
