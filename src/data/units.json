@@ -1,11 +1,11 @@
 {
   "counterBonus": 1.5,
-  "counters": { "rapide": "distance", "tank": "rapide", "distance": "tank" },
+  "counters": { "rapide": ["distance"], "tank": ["rapide"], "distance": ["tank", "elite"] },
   "archetypes": {
     "rapide":   { "cost": 15,  "prodTime": 1.0, "hp": 40,  "damage": 8,  "rate": 1.0, "range": 20,  "speed": 70 },
     "tank":     { "cost": 35,  "prodTime": 2.5, "hp": 170, "damage": 14, "rate": 0.6, "range": 20,  "speed": 35 },
     "distance": { "cost": 25,  "prodTime": 1.8, "hp": 32,  "damage": 11, "rate": 0.8, "range": 150, "speed": 45 },
-    "elite":    { "cost": 100, "prodTime": 5.0, "hp": 320, "damage": 32, "rate": 0.8, "range": 40,  "speed": 40 }
+    "elite":    { "cost": 120, "prodTime": 6.0, "hp": 280, "damage": 26, "rate": 0.8, "range": 40,  "speed": 40 }
   },
   "units": [
     { "id": "paquet_perdu",     "name": "Paquet perdu",         "era": 1, "archetype": "rapide" },

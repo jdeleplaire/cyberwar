@@ -7,7 +7,11 @@ import unitsData from './units.json' with { type: 'json' };
 import turretsData from './turrets.json' with { type: 'json' };
 import powersData from './powers.json' with { type: 'json' };
 
+// Archétype attaquant -> archétypes contre lesquels il fait des dégâts bonus.
 export const COUNTERS = unitsData.counters;
+export const isCounter = (attacker, target) => !!COUNTERS[attacker]?.includes(target);
+// Archétype de base qui contre la cible (le premier listé).
+export const counterOf = (target) => Object.keys(COUNTERS).find((a) => COUNTERS[a].includes(target));
 export const COUNTER_BONUS = unitsData.counterBonus;
 export const ERA_COUNT = erasData.eras.length;
 export const ARCHETYPES = Object.keys(unitsData.archetypes);

@@ -2,7 +2,7 @@
 // Toute action d'un joueur passe par une commande -> prêt pour le lockstep (étape 5).
 import {
   ECONOMY, boostCost,
-  rules, getEra, getUnitDef, getUnitsForEra, COUNTERS, COUNTER_BONUS, ERA_COUNT,
+  rules, getEra, getUnitDef, getUnitsForEra, isCounter, COUNTER_BONUS, ERA_COUNT,
   TURRETS, getTurretDef, turretCost, turretUpgradeCost, slotUnlockCost, turretStats,
   POWER_RULES, getPowerForEra,
 } from '../data/catalog.js';
@@ -378,7 +378,7 @@ export class Game {
     let dmg = amount;
     let absorbed = 0;
     if (target.kind === 'unit') {
-      if (COUNTERS[source.archetype] === target.def.archetype) dmg *= COUNTER_BONUS;
+      if (isCounter(source.archetype, target.def.archetype)) dmg *= COUNTER_BONUS;
       if (source.bonusVs && source.bonusVs === target.def.archetype) dmg *= source.bonus;
       if (target.def.trait === 'armor' && source.ranged) dmg *= 1 - T.armor.rangedReduction;
     } else {
